@@ -15,94 +15,17 @@ No database access. No LLM calls. Pure text extraction + regex.
 from __future__ import annotations
 
 import re
-from datetime import date
-from enum import StrEnum
 from pathlib import Path
 
-import fitz  # PyMuPDF
-from pydantic import BaseModel, field_validator
+import fitz
 
-
-# ---------------------------------------------------------------------------
-# Output models
-# ---------------------------------------------------------------------------
-
-
-class AreaJuridica(StrEnum):
-    CIVIL = "Civil"
-    COMERCIAL = "Comercial"
-    PUBLICO = "Público"
-    CRIMINAL = "Criminal"
-    ORGAO_ESPECIAL = "Órgão Especial"
-    RECURSOS = "Recursos"
-    UNIFORMIZACAO = "Uniformização"
-    PRIMEIRO_GRAU = "1º Grau"
-    DESCONHECIDA = "Desconhecida"
-
-
-class Outcome(StrEnum):
-    PROCEDENTE = "procedente"
-    IMPROCEDENTE = "improcedente"
-    PARCIALMENTE_PROCEDENTE = "parcialmente_procedente"
-    PROVIDO = "provido"
-    DESPROVIDO = "desprovido"
-    PARCIALMENTE_PROVIDO = "parcialmente_provido"
-    INCONSTITUCIONAL = "inconstitucional"
-    EXTINTO = "extinto"
-    NAO_CONHECIDO = "nao_conhecido"
-    INDEFERIDO = "indeferido"
-    PREJUDICADO = "prejudicado"
-    DECLINADO = "declinado"
-    DESCONHECIDO = "desconhecido"
-
-
-class TesesDeJulgamento(BaseModel):
-    numero: int
-    texto: str
-
-
-class EmentaSecao(BaseModel):
-    """A numbered sub-section within an ementa (e.g. I. CASO EM EXAME)."""
-    numero: str       # Roman numeral: "I", "II", "III", ...
-    titulo: str       # Section title: "CASO EM EXAME", "QUESTÃO", ...
-    texto: str        # Section body text
-
-class DecisaoExtraida(BaseModel):
-    """One decision extracted from a TJSC informativo PDF."""
-
-    # Location
-    informativo_numero: str  # "157", "158", ...
-    arquivo_origem: str  # filename only
-
-    # Decision identity
-    numero_decisao: int
-    numero_processo: str  # CNJ format: XXXXXXX-XX.XXXX.X.XX.XXXX
-    tipo_decisao: str  # Acórdão | Sentença | Decisão Monocrática | ...
-
-    # Parties / court
-    relator: str  # Des./Desa. name or Juiz/Juíza name
-    orgao_julgador: str
-    origem: str
-    classe: str  # Apelação | Agravo de Instrumento | ...
-
-    # Date
-    data_julgamento: str  # DD/MM/YYYY — kept as str; parse to date in DB layer
-
-    # Content
-    area_juridica: AreaJuridica
-    ementa: str  # raw ementa text (may include TESE DE JULGAMENTO inline)
-    teses_de_julgamento: list[TesesDeJulgamento]
-    dispositivos_relevantes: list[str] = []   # law articles cited
-    jurisprudencia_relevante: list[str] = []  # precedents cited
-    ementa_secoes: list[EmentaSecao] = []     # structured sub-sections
-    outcome: Outcome
-    texto_raw: str  # full block text before parsing
-
-    @field_validator("numero_processo")
-    @classmethod
-    def validar_processo(cls, v: str) -> str:
-        # Remove any whitespace/newlines embedded in a line-broken CNJ number
-        return re.sub(r"\s+", "", v)
+from .models import (
+    AreaJuridica,
+    DecisaoExtraida,
+    EmentaSecao,
+    Outcome,
+    TesesDeJulgamento,
+)
 
 
 # ---------------------------------------------------------------------------

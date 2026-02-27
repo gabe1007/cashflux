@@ -24,6 +24,9 @@ Legal RAG system that drafts contestações/peças processuais using TJSC jurisp
 
 - [x] Scraper downloads TJSC informativo PDFs (`scraper/tjsc_informativos.py`)
 - [x] ~50 PDFs stored in `data/informativos/` (gitignored)
+- [x] `extraction/informativos.py` — extracts 1842 decisions from 50 PDFs with 0 errors
+  - `extrair_informativos(pdf_path) -> list[DecisaoExtraida]`
+  - Parses: ementa, relator, órgão julgador, origem, processo, data, classe, area_juridica, outcome, teses_de_julgamento, dispositivos_relevantes, jurisprudencia_relevante, ementa_secoes
 
 ---
 
@@ -35,19 +38,13 @@ Legal RAG system that drafts contestações/peças processuais using TJSC jurisp
 - [ ] **1.1** Project config (`config.py` with pydantic-settings, .env support)
 - [ ] **1.2** Database setup (PostgreSQL + pgvector, SQLAlchemy models, Alembic migrations)
   - Tables: `editions`, `documents`, `chunks`, `judges`, `arguments`, `argument_outcomes`
-- [ ] **1.3** PDF extraction pipeline (`ingestion/extract.py` — PyMuPDF)
-  - Parse informativos into individual decisions
-  - Extract raw text preserving structure (ementa, fundamentação, dispositivo)
-- [ ] **1.4** Metadata extraction (`ingestion/metadata.py`)
-  - Relator (Des./Desa. name)
-  - Órgão Julgador (chamber)
-  - Origem (comarca)
-  - Data de Julgamento
-  - Classe (Apelação, Agravo, etc.)
-  - Processo number
-  - Outcome (procedente/improcedente, provido/desprovido — parsed from ementa)
-  - Legal area (Civil, Comercial, Público, Criminal — from section headers)
-  - Tese de Julgamento (when present)
+- [x] **1.3 + 1.4** PDF extraction + metadata (`extraction/informativos.py` — PyMuPDF)
+  - `extrair_informativos(pdf_path) -> list[DecisaoExtraida]`
+  - Extracts: ementa, relator, órgão julgador, origem, processo (CNJ), data, classe
+  - Classifies: area_juridica (Civil/Comercial/Público/Criminal/etc.), outcome, teses_de_julgamento
+  - Enriches: dispositivos_relevantes (law articles), jurisprudencia_relevante (precedents), ementa_secoes (structured sub-sections)
+  - Handles: line-wrapped CNJ numbers, `Classe:\nvalue`, label-split metadata strategy
+  - Results: 1842 decisions from 50 PDFs, 0 errors
 - [ ] **1.5** Store extracted documents + metadata in PostgreSQL
 
 ### Phase 2 — Chunking & Embedding
@@ -223,3 +220,4 @@ Some also include "Dispositivos relevantes citados" and "Jurisprudência relevan
 
 - **Session 1**: Project setup, scraper working, defined roadmap. Next: start Phase 1.
 - **Session 2**: Created full folder structure. Added `{folder}.md` docs for all layers. Updated README.md. Next: implement Phase 1 (config.py + DB models + ingestion pipeline).
+- **Session 3**: Implemented `extraction/informativos.py` — full PDF extraction pipeline. 1842 decisions from 50 PDFs, 0 errors. Next: config.py + DB models (Phase 1.1–1.2) then ingestion pipeline (Phase 1.5).

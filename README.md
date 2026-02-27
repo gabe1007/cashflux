@@ -72,7 +72,7 @@ cashflux/
 
 | Phase | Scope                                      | Status      |
 |-------|--------------------------------------------|-------------|
-| 1     | Infrastructure + PDF extraction pipeline   | Not started |
+| 1     | Infrastructure + PDF extraction pipeline   | In progress |
 | 2     | Chunking + embeddings + vector search      | Not started |
 | 3     | Judge tendency + argument win-rate engine  | Not started |
 | 4     | LangGraph RAG agent                        | Not started |
@@ -81,5 +81,5 @@ cashflux/
 
 ## Knowledge Bases
 
-- **Base A (public)** — TJSC informativos: acórdãos, ementas, teses de julgamento
+- **Base A (public)** — TJSC informativos: acórdãos, ementas, teses de julgamento, dispositivos relevantes citados, jurisprudência relevante citada
 - **Base B (client)** — law firm's own past filings (contestações, réplicas, recursos) — Phase 6

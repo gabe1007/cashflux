@@ -32,6 +32,9 @@ Extracts structured data from TJSC informativo PDFs. Handles the two-section str
   - Outcome (procedente/improcedente, provido/desprovido — from ementa)
   - Legal area (Civil, Comercial, Público, Criminal — from section headers)
   - Tese de Julgamento (numbered legal theses, when present)
+  - Dispositivos relevantes citados (law articles cited, when present)
+  - Jurisprudência relevante citada (precedent citations, when present)
+  - Ementa sub-sections (I. CASO EM EXAME, II. QUESTÃO, etc., when present)
 
 Returns a list of `DecisaoExtraida` Pydantic models, one per decision.
 

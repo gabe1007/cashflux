@@ -17,8 +17,6 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-import fitz
-
 from .models import (
     AreaJuridica,
     DecisaoExtraida,
@@ -26,7 +24,7 @@ from .models import (
     Outcome,
     TesesDeJulgamento,
 )
-from ._patterns import (
+from ._internal import (
     AREA_MAP,
     CLASSE_RE,
     DATA_RE,
@@ -40,57 +38,11 @@ from ._patterns import (
     TESE_ITEM_RE,
     TESE_LOWER_RE,
     TESE_UPPER_RE,
+    dividir_secoes,
+    extrair_texto_pdf,
+    limpar_texto,
+    normalizar_campo,
 )
-
-
-# ---------------------------------------------------------------------------
-# Text cleaning
-# ---------------------------------------------------------------------------
-
-
-def _limpar_texto(raw: str) -> str:
-    """Remove PDF navigation artifacts and normalize whitespace."""
-    # Remove "Início" navigation links baked into the PDF
-    texto = re.sub(r"\nInício", "", raw)
-    # Collapse multiple blank lines
-    texto = re.sub(r"\n{3,}", "\n\n", texto)
-    return texto
-
-
-def _normalizar_campo(valor: str) -> str:
-    """Collapse internal whitespace and newlines in a single field value."""
-    return " ".join(valor.split())
-
-
-# ---------------------------------------------------------------------------
-# Section splitting
-# ---------------------------------------------------------------------------
-
-
-def _extrair_texto_pdf(caminho: Path) -> str:
-    """Extract full plain text from a PDF, page by page."""
-    doc = fitz.open(str(caminho))
-    paginas = [pagina.get_text() for pagina in doc]
-    doc.close()
-    return "".join(paginas)
-
-
-def _dividir_secoes(texto: str) -> tuple[str, str]:
-    """
-    Split informativo text into (secao_i, secao_ii).
-    Returns empty string for secao_i if not found.
-    """
-    idx_ii = texto.find("II - DECISÕES")
-    if idx_ii == -1:
-        # Fallback: try without accent
-        idx_ii = texto.find("II - DECIS")
-    if idx_ii == -1:
-        return texto, ""
-
-    idx_i = texto.find("I - SUMA")
-    secao_i = texto[idx_i:idx_ii] if idx_i != -1 else ""
-    secao_ii = texto[idx_ii:]
-    return secao_i, secao_ii
 
 
 # ---------------------------------------------------------------------------
@@ -153,7 +105,7 @@ def _extrair_teses(bloco: str) -> list[TesesDeJulgamento]:
     teses: list[TesesDeJulgamento] = []
     for item_m in TESE_ITEM_RE.finditer(teses_texto):
         numero = int(item_m.group(1))
-        texto = _normalizar_campo(item_m.group(2))
+        texto = normalizar_campo(item_m.group(2))
         teses.append(TesesDeJulgamento(numero=numero, texto=texto))
 
     return teses
@@ -166,7 +118,7 @@ def _extrair_dispositivos(bloco: str) -> list[str]:
         return []
     raw = m.group(1)
     # Split on semicolons, normalize each item
-    items = [_normalizar_campo(item).strip(". ") for item in raw.split(";")]
+    items = [normalizar_campo(item).strip(". ") for item in raw.split(";")]
     return [item for item in items if item]
 
 
@@ -177,7 +129,7 @@ def _extrair_jurisprudencia(bloco: str) -> list[str]:
         return []
     raw = m.group(1)
     # Split on semicolons, normalize each item
-    items = [_normalizar_campo(item).strip(". ") for item in raw.split(";")]
+    items = [normalizar_campo(item).strip(". ") for item in raw.split(";")]
     return [item for item in items if item]
 
 
@@ -186,8 +138,8 @@ def _extrair_ementa_secoes(ementa: str) -> list[EmentaSecao]:
     secoes: list[EmentaSecao] = []
     for m in EMENTA_SECAO_RE.finditer(ementa):
         numero = m.group(1)
-        titulo = _normalizar_campo(m.group(2))
-        texto = _normalizar_campo(m.group(3))
+        titulo = normalizar_campo(m.group(2))
+        texto = normalizar_campo(m.group(3))
         # Filter false positives: real section titles are multi-word (e.g.
         # "CASO EM EXAME", "QUESTÃO EM DISCUSSÃO") — skip single-word matches
         # like "ART" from legal article references (e.g. "I. ART. 80")
@@ -223,7 +175,7 @@ def _extrair_ementa(bloco: str, num_decisao: int) -> str:
     else:
         ementa = sem_num
 
-    return _normalizar_campo(ementa)
+    return normalizar_campo(ementa)
 
 
 def _parsear_metadata(bloco: str) -> dict[str, str]:
@@ -257,7 +209,7 @@ def _parsear_metadata(bloco: str) -> dict[str, str]:
     pm = PROCESSO_RE.search(metadata_str)
     if pm:
         meta["numero_processo"] = pm.group(1)
-        meta["tipo_decisao"] = _normalizar_campo(pm.group(2))
+        meta["tipo_decisao"] = normalizar_campo(pm.group(2))
 
     # Split remaining metadata on any known field label to get (label → value) pairs
     label_matches = list(META_LABEL_RE.finditer(metadata_str))
@@ -265,7 +217,7 @@ def _parsear_metadata(bloco: str) -> dict[str, str]:
         raw_label = re.sub(r"\s+", " ", lm.group()).rstrip(":").lower()
         value_start = lm.end()
         value_end = label_matches[i + 1].start() if i + 1 < len(label_matches) else len(metadata_str)
-        value = _normalizar_campo(metadata_str[value_start:value_end]).strip(". ")
+        value = normalizar_campo(metadata_str[value_start:value_end]).strip(". ")
 
         if "processo" in raw_label:
             pass  # already parsed above
@@ -432,10 +384,10 @@ def extrair_informativos(pdf_path: Path) -> list[DecisaoExtraida]:
     informativo_numero = _numero_informativo(pdf_path)
     arquivo_origem = pdf_path.name
 
-    texto_raw = _extrair_texto_pdf(pdf_path)
-    texto_limpo = _limpar_texto(texto_raw)
+    texto_raw = extrair_texto_pdf(pdf_path)
+    texto_limpo = limpar_texto(texto_raw)
 
-    _, secao_ii = _dividir_secoes(texto_limpo)
+    _, secao_ii = dividir_secoes(texto_limpo)
     if not secao_ii:
         return []
 

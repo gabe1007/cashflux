@@ -1,6 +1,6 @@
 """
-extraction/_patterns.py
------------------------
+extraction/_internal/patterns.py
+--------------------------------
 Compiled regex patterns and mapping constants used by informativos.py.
 Internal module — not intended for import outside extraction/.
 """
@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 
-from .models import AreaJuridica, Outcome
+from ..models import AreaJuridica, Outcome
 
 
 # --- Area / Section classification ---
@@ -20,7 +20,7 @@ AREA_MAP: list[tuple[re.Pattern[str], AreaJuridica]] = [
     (re.compile(r"Direito\s+P[úu]blico", re.I), AreaJuridica.PUBLICO),
     (re.compile(r"Direito\s+Comercial", re.I), AreaJuridica.COMERCIAL),
     (re.compile(r"Direito\s+Civil", re.I), AreaJuridica.CIVIL),
-    (re.compile(r"Crimin", re.I), AreaJuridica.CRIMINAL),  # matches "Criminal" and "Criminais"
+    (re.compile(r"Crimin", re.I), AreaJuridica.CRIMINAL),
     (re.compile(r"Turma[s]?\s+de\s+Recurso|Turmas?\s+Recursal", re.I), AreaJuridica.RECURSOS),
     (re.compile(r"Uniformiza", re.I), AreaJuridica.UNIFORMIZACAO),
     (re.compile(r"(?:Senten[çc]as?|Decis[õo]es?)\s+.*?(?:1[oº]|Primeiro)\s+Grau", re.I), AreaJuridica.PRIMEIRO_GRAU),
@@ -130,9 +130,9 @@ JURISPRUDENCIA_RE = re.compile(
 # Captures: (roman_numeral, TITLE, body_text)
 EMENTA_SECAO_RE = re.compile(
     r"(I{1,3}|IV|VI{0,3}|V)\.\s+"
-    r"([A-ZÀ-Ú][A-ZÀ-Ú ]+)"          # title: CASO EM EXAME (greedy — all caps words)
-    r"\.?\s*"                          # optional period + optional whitespace
-    r"(.+?)"                           # body: any text
+    r"([A-ZÀ-Ú][A-ZÀ-Ú ]+)"
+    r"\.?\s*"
+    r"(.+?)"
     r"(?=\s+(?:I{1,3}|IV|VI{0,3}|V)\.\s+[A-ZÀ-Ú]{2}|\Z)",
     re.DOTALL,
 )

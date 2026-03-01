@@ -26,127 +26,20 @@ from .models import (
     Outcome,
     TesesDeJulgamento,
 )
-
-
-# ---------------------------------------------------------------------------
-# Internal constants
-# ---------------------------------------------------------------------------
-
-# Section header patterns → AreaJuridica mapping (order matters: most specific first)
-_AREA_MAP: list[tuple[re.Pattern[str], AreaJuridica]] = [
-    (re.compile(r"Órgão Especial", re.I), AreaJuridica.ORGAO_ESPECIAL),
-    (re.compile(r"Direito\s+P[úu]blico", re.I), AreaJuridica.PUBLICO),
-    (re.compile(r"Direito\s+Comercial", re.I), AreaJuridica.COMERCIAL),
-    (re.compile(r"Direito\s+Civil", re.I), AreaJuridica.CIVIL),
-    (re.compile(r"Crimin", re.I), AreaJuridica.CRIMINAL),  # matches "Criminal" and "Criminais"
-    (re.compile(r"Turma[s]?\s+de\s+Recurso|Turmas?\s+Recursal", re.I), AreaJuridica.RECURSOS),
-    (re.compile(r"Uniformiza", re.I), AreaJuridica.UNIFORMIZACAO),
-    (re.compile(r"(?:Senten[çc]as?|Decis[õo]es?)\s+.*?(?:1[oº]|Primeiro)\s+Grau", re.I), AreaJuridica.PRIMEIRO_GRAU),
-    (re.compile(r"Vice.Presid[eê]ncia", re.I), AreaJuridica.RECURSOS),
-]
-
-# Lines that are pure section headers (appear between decisions)
-_SECTION_HEADER_RE = re.compile(
-    r"^(?:"
-    r"Órgão Especial"
-    r"|(?:Primeiro |Segundo |Terceiro )?Grupo de Câmaras de Direito (?:Civil|Comercial|Público)"
-    r"|Câmaras de Direito (?:Civil|Comercial|Público)"
-    r"|Câmaras Criminais"
-    r"|Turmas? de Recursos?"
-    r"|Turma de Uniformização"
-    r"|Sentenças(?: / Decisões)?(?: de)? 1[oº] Grau"
-    r"|Decisões Monocráticas das Vice-Presidências"
-    r"|Primeiro Grupo de Direito Criminal"
-    r"|Segundo Grupo de Direito Criminal"
-    r")$",
-    re.MULTILINE,
-)
-
-# CNJ case number inside "Processo: XXXXXXX-XX.XXXX.X.XX.XXXX (tipo)".
-# Allow optional whitespace (including newlines) between segments — the PDF
-# renderer sometimes breaks the number mid-field.
-_PROCESSO_RE = re.compile(
-    r"Processo:\s*"
-    r"(\d{7}-\s*\d{2}\s*\.\s*\d{4}\s*\.\s*\d\s*\.\s*\d{2}\s*\.\s*\d{4})"  # grupo 1
-    r"\s*\(([^)\n]+)\)",  # grupo 2: tipo (Acórdão, Sentença, ...)
-)
-
-# All known metadata field labels (handles newlines within multi-word labels)
-_META_LABEL_RE = re.compile(
-    r"(?:Processo|Relator[a]?|Juiz[a]?|Origem"
-    r"|Órgão\s+Julgador|Data\s+de\s+Julgamento|Classe):",
-    re.IGNORECASE,
-)
-
-# Date inside Data de Julgamento value
-_DATA_RE = re.compile(r"\d{2}/\d{2}/\d{4}")
-
-# Classe: is used as a block-end marker in _dividir_decisoes.
-# The value may be on the same line ("Classe: Apelação.") or the next line
-# ("Classe:\nApelação.") — so we allow an optional newline before the value.
-_CLASSE_RE = re.compile(r"Classe:[ \t]*\n?.+", re.MULTILINE)
-
-# Tese de Julgamento — two formats:
-# 1. Mixed-case standalone (after ementa body, before metadata)
-_TESE_LOWER_RE = re.compile(
-    r"Tese[s]? de [Jj]ulgamento:?\s*(.+?)(?=(?:Dispositivos|Jurisprud[eê]ncia|Processo:|\Z))",
-    re.DOTALL | re.IGNORECASE,
-)
-# 2. UPPERCASE inline in ementa body
-_TESE_UPPER_RE = re.compile(
-    r"TESE[S]?\s+DE\s+JULGAMENTO:?\s*(.+?)(?=(?:DISPOSITIVOS|JURISPRUD[EÊ]NCIA|Processo:|\Z))",
-    re.DOTALL,
-)
-
-# Individual numbered tese items: "1. text." or "1. text" up to next "2. " etc.
-_TESE_ITEM_RE = re.compile(r"(\d+)\.\s+(.+?)(?=\s*\d+\.\s|\Z)", re.DOTALL)
-
-# Outcome keywords (checked in order of specificity — most specific first)
-_OUTCOME_PATTERNS: list[tuple[re.Pattern[str], Outcome]] = [
-    (re.compile(r"\bPARCIALMENTE\s+PROCEDENTE", re.I), Outcome.PARCIALMENTE_PROCEDENTE),
-    (re.compile(r"\bPARCIALMENTE\s+PROVID", re.I), Outcome.PARCIALMENTE_PROVIDO),
-    (re.compile(r"\bIMPROCEDEN", re.I), Outcome.IMPROCEDENTE),
-    (re.compile(r"\bPROCEDEN", re.I), Outcome.PROCEDENTE),
-    (re.compile(r"\bDESPROVID", re.I), Outcome.DESPROVIDO),
-    (re.compile(r"\bPROVID", re.I), Outcome.PROVIDO),
-    (re.compile(r"\bINCONSTITUCIONAL", re.I), Outcome.INCONSTITUCIONAL),
-    (re.compile(r"\bEXTINT[OA]", re.I), Outcome.EXTINTO),
-    (re.compile(r"\bN[ÃA]O\s+CONHECID", re.I), Outcome.NAO_CONHECIDO),
-    (re.compile(r"\bINDEFERID", re.I), Outcome.INDEFERIDO),
-    (re.compile(r"\bPREJUDICAD", re.I), Outcome.PREJUDICADO),
-    (re.compile(r"\bDECLIN", re.I), Outcome.DECLINADO),
-]
-
-# Dispositivos relevantes citados — two format variants:
-# 1. ALL CAPS inline: "DISPOSITIVOS RELEVANTES CITADOS: CPC, ART. 966, V; ..."
-# 2. Mixed-case standalone: "Dispositivos\nrelevantes citados: CPC, arts. 561, ..."
-# Terminates at Jurisprudência, Processo:, or end of block.
-_DISPOSITIVOS_RE = re.compile(
-    r"Dispositivos?\s+relevantes?\s+citad[oa]s?:?\s*(.+?)"
-    r"(?=Jurisprud[eê]ncia|Processo:|\Z)",
-    re.DOTALL | re.IGNORECASE,
-)
-
-# Jurisprudência relevante citada — same two format variants.
-# Terminates at Processo: or end of block.
-_JURISPRUDENCIA_RE = re.compile(
-    r"Jurisprud[eê]ncia\s+relevante\s+citada:?\s*(.+?)"
-    r"(?=Processo:|\Z)",
-    re.DOTALL | re.IGNORECASE,
-)
-
-# Ementa sub-sections: roman numeral sections like "I. CASO EM EXAME. 1. ..."
-# or "I. CASO EM EXAMEAutora ajuizou..." (title flows into narrative).
-# In normalized ementas the title is ALL CAPS; body begins at the first
-# lowercase letter, digit, or period+space after the title.
-# Captures: (roman_numeral, TITLE, body_text)
-_EMENTA_SECAO_RE = re.compile(
-    r"(I{1,3}|IV|VI{0,3}|V)\.\s+"
-    r"([A-ZÀ-Ú][A-ZÀ-Ú ]+)"          # title: CASO EM EXAME (greedy — all caps words)
-    r"\.?\s*"                          # optional period + optional whitespace
-    r"(.+?)"                           # body: any text
-    r"(?=\s+(?:I{1,3}|IV|VI{0,3}|V)\.\s+[A-ZÀ-Ú]{2}|\Z)",
-    re.DOTALL,
+from ._patterns import (
+    AREA_MAP,
+    CLASSE_RE,
+    DATA_RE,
+    DISPOSITIVOS_RE,
+    EMENTA_SECAO_RE,
+    JURISPRUDENCIA_RE,
+    META_LABEL_RE,
+    OUTCOME_PATTERNS,
+    PROCESSO_RE,
+    SECTION_HEADER_RE,
+    TESE_ITEM_RE,
+    TESE_LOWER_RE,
+    TESE_UPPER_RE,
 )
 
 
@@ -206,7 +99,7 @@ def _dividir_secoes(texto: str) -> tuple[str, str]:
 
 
 def _classificar_area(header: str) -> AreaJuridica:
-    for pattern, area in _AREA_MAP:
+    for pattern, area in AREA_MAP:
         if pattern.search(header):
             return area
     return AreaJuridica.DESCONHECIDA
@@ -218,7 +111,7 @@ def _construir_mapa_areas(secao_ii: str) -> list[tuple[int, AreaJuridica]]:
     Used to assign area to each decision based on which header precedes it.
     """
     mapa: list[tuple[int, AreaJuridica]] = []
-    for m in _SECTION_HEADER_RE.finditer(secao_ii):
+    for m in SECTION_HEADER_RE.finditer(secao_ii):
         area = _classificar_area(m.group())
         mapa.append((m.start(), area))
     return mapa
@@ -245,12 +138,12 @@ def _extrair_teses(bloco: str) -> list[TesesDeJulgamento]:
     teses_texto: str | None = None
 
     # Try mixed-case standalone section first (more structured)
-    m = _TESE_LOWER_RE.search(bloco)
+    m = TESE_LOWER_RE.search(bloco)
     if m:
         teses_texto = m.group(1)
     else:
         # Try UPPERCASE inline in ementa
-        m = _TESE_UPPER_RE.search(bloco)
+        m = TESE_UPPER_RE.search(bloco)
         if m:
             teses_texto = m.group(1)
 
@@ -258,7 +151,7 @@ def _extrair_teses(bloco: str) -> list[TesesDeJulgamento]:
         return []
 
     teses: list[TesesDeJulgamento] = []
-    for item_m in _TESE_ITEM_RE.finditer(teses_texto):
+    for item_m in TESE_ITEM_RE.finditer(teses_texto):
         numero = int(item_m.group(1))
         texto = _normalizar_campo(item_m.group(2))
         teses.append(TesesDeJulgamento(numero=numero, texto=texto))
@@ -268,7 +161,7 @@ def _extrair_teses(bloco: str) -> list[TesesDeJulgamento]:
 
 def _extrair_dispositivos(bloco: str) -> list[str]:
     """Extract law articles from 'Dispositivos relevantes citados:' section."""
-    m = _DISPOSITIVOS_RE.search(bloco)
+    m = DISPOSITIVOS_RE.search(bloco)
     if not m:
         return []
     raw = m.group(1)
@@ -279,7 +172,7 @@ def _extrair_dispositivos(bloco: str) -> list[str]:
 
 def _extrair_jurisprudencia(bloco: str) -> list[str]:
     """Extract precedent citations from 'Jurisprudência relevante citada:' section."""
-    m = _JURISPRUDENCIA_RE.search(bloco)
+    m = JURISPRUDENCIA_RE.search(bloco)
     if not m:
         return []
     raw = m.group(1)
@@ -291,7 +184,7 @@ def _extrair_jurisprudencia(bloco: str) -> list[str]:
 def _extrair_ementa_secoes(ementa: str) -> list[EmentaSecao]:
     """Extract roman-numeral sub-sections from ementa text (I. CASO EM EXAME, etc.)."""
     secoes: list[EmentaSecao] = []
-    for m in _EMENTA_SECAO_RE.finditer(ementa):
+    for m in EMENTA_SECAO_RE.finditer(ementa):
         numero = m.group(1)
         titulo = _normalizar_campo(m.group(2))
         texto = _normalizar_campo(m.group(3))
@@ -306,7 +199,7 @@ def _extrair_ementa_secoes(ementa: str) -> list[EmentaSecao]:
 
 def _inferir_outcome(ementa: str) -> Outcome:
     """Infer decision outcome from ementa text."""
-    for pattern, outcome in _OUTCOME_PATTERNS:
+    for pattern, outcome in OUTCOME_PATTERNS:
         if pattern.search(ementa):
             return outcome
     return Outcome.DESCONHECIDO
@@ -361,13 +254,13 @@ def _parsear_metadata(bloco: str) -> dict[str, str]:
     metadata_str = bloco[idx:]
 
     # Extract Processo + tipo separately (they have a structured sub-format)
-    pm = _PROCESSO_RE.search(metadata_str)
+    pm = PROCESSO_RE.search(metadata_str)
     if pm:
         meta["numero_processo"] = pm.group(1)
         meta["tipo_decisao"] = _normalizar_campo(pm.group(2))
 
     # Split remaining metadata on any known field label to get (label → value) pairs
-    label_matches = list(_META_LABEL_RE.finditer(metadata_str))
+    label_matches = list(META_LABEL_RE.finditer(metadata_str))
     for i, lm in enumerate(label_matches):
         raw_label = re.sub(r"\s+", " ", lm.group()).rstrip(":").lower()
         value_start = lm.end()
@@ -383,7 +276,7 @@ def _parsear_metadata(bloco: str) -> dict[str, str]:
         elif "órgão" in raw_label or "orgao" in raw_label:
             meta["orgao_julgador"] = value
         elif "data" in raw_label:
-            dm = _DATA_RE.search(value)
+            dm = DATA_RE.search(value)
             if dm:
                 meta["data_julgamento"] = dm.group()
         elif "classe" in raw_label:
@@ -464,7 +357,7 @@ def _dividir_decisoes(
     resultado: list[tuple[str, AreaJuridica]] = []
 
     # Find all Processo: anchors
-    processo_matches = list(_PROCESSO_RE.finditer(secao_ii))
+    processo_matches = list(PROCESSO_RE.finditer(secao_ii))
     if not processo_matches:
         return resultado
 
@@ -477,7 +370,7 @@ def _dividir_decisoes(
     for pm in processo_matches:
         # Find Classe: after this Processo: → marks block_end
         after_processo = secao_ii[pm.start():]
-        classe_m = _CLASSE_RE.search(after_processo)
+        classe_m = CLASSE_RE.search(after_processo)
         if not classe_m:
             continue
         block_end = pm.start() + classe_m.end()

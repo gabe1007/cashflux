@@ -22,7 +22,7 @@ from urllib.parse import urljoin
 
 from playwright.async_api import Page, async_playwright
 
-DATA_DIR = Path("data/informativos")
+DATA_DIR = Path(__file__).parent.parent / "data" / "informativos"
 SEARCH_URL = "http://busca.tjsc.jus.br/jurisprudencia/infojurisprudencia.jsp"
 DELAY_BETWEEN_DOWNLOADS = 1500
 

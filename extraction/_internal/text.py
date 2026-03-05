@@ -16,21 +16,28 @@ import fitz
 
 
 def limpar_texto(raw: str) -> str:
-    """Remove PDF navigation artifacts and normalize whitespace."""
-    # Remove "Início" navigation links baked into the PDF
+    """
+    Remove PDF navigation artifacts and normalize whitespace.
+
+    Strips "Início" navigation links baked into the PDF text by PyMuPDF,
+    and collapses runs of three or more blank lines into a single blank line.
+    """
     texto = re.sub(r"\nInício", "", raw)
-    # Collapse multiple blank lines
     texto = re.sub(r"\n{3,}", "\n\n", texto)
     return texto
 
 
 def normalizar_campo(valor: str) -> str:
-    """Collapse internal whitespace and newlines in a single field value."""
+    """
+    Collapse internal whitespace and newlines in a single field value.
+    """
     return " ".join(valor.split())
 
 
 def extrair_texto_pdf(caminho: Path) -> str:
-    """Extract full plain text from a PDF, page by page."""
+    """
+    Extract full plain text from a PDF, concatenating all pages in order.
+    """
     doc = fitz.open(str(caminho))
     paginas = [pagina.get_text() for pagina in doc]
     doc.close()
@@ -40,11 +47,13 @@ def extrair_texto_pdf(caminho: Path) -> str:
 def dividir_secoes(texto: str) -> tuple[str, str]:
     """
     Split informativo text into (secao_i, secao_ii).
-    Returns empty string for secao_i if not found.
+
+    Anchors on the "II - DECISÕES" header to locate Section II (full ementas).
+    Falls back to "II - DECIS" if the accented form is missing.
+    Returns an empty string for secao_i if "I - SUMA" is not found.
     """
     idx_ii = texto.find("II - DECISÕES")
     if idx_ii == -1:
-        # Fallback: try without accent
         idx_ii = texto.find("II - DECIS")
     if idx_ii == -1:
         return texto, ""

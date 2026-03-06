@@ -48,13 +48,10 @@ def dividir_secoes(texto: str) -> tuple[str, str]:
     """
     Split informativo text into (secao_i, secao_ii).
 
-    Anchors on the "II - DECISÕES" header to locate Section II (full ementas).
-    Falls back to "II - DECIS" if the accented form is missing.
+    Anchors on the "II - DECI" header to locate Section II (full ementas).
     Returns an empty string for secao_i if "I - SUMA" is not found.
     """
-    idx_ii = texto.find("II - DECISÕES")
-    if idx_ii == -1:
-        idx_ii = texto.find("II - DECIS")
+    idx_ii = texto.find("II - DECIS")
     if idx_ii == -1:
         return texto, ""
 

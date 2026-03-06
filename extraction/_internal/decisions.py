@@ -251,21 +251,15 @@ def dividir_decisoes(
     start by scanning FORWARD from the previous Classe: boundary — this avoids
     confusing internal paragraph numbers (1. 2. 3. ...) with decision numbers.
     """
-    resultado: list[tuple[str, AreaJuridica]] = []
+    resultado:       list[tuple[str, AreaJuridica]] = []
+    seen_nums:       set[int]                       = set()
+    prev_classe_end: int                            = 0
 
-    processo_matches = list(PROCESSO_RE.finditer(secao_ii))
-    if not processo_matches:
-        return resultado
-
-    blocos_posicoes: list[tuple[int, int, AreaJuridica]] = []
-    prev_classe_end: int = 0
-
-    for pm in processo_matches:
-        after_processo = secao_ii[pm.start():]
-        classe_m       = CLASSE_RE.search(after_processo)
+    for pm in PROCESSO_RE.finditer(secao_ii):
+        classe_m = CLASSE_RE.search(secao_ii, pm.start())
         if not classe_m:
             continue
-        block_end = pm.start() + classe_m.end()
+        block_end = classe_m.end()
 
         # Decision starts at the FIRST "^\d+." in the region between
         # the previous decision's end and this Processo:.
@@ -274,23 +268,20 @@ def dividir_decisoes(
         if not first_num_m:
             prev_classe_end = block_end
             continue
-        block_start   = prev_classe_end + first_num_m.start()
+        block_start = prev_classe_end + first_num_m.start()
 
-        area = area_para_posicao(block_start, mapa_areas)
-        blocos_posicoes.append((block_start, block_end, area))
-
-        prev_classe_end = block_end
-
-    seen_nums: set[int] = set()
-    for block_start, block_end, area in blocos_posicoes:
         bloco = secao_ii[block_start:block_end].strip()
         num_m = re.match(r"^(\d+)\.", bloco)
         if not num_m:
+            prev_classe_end = block_end
             continue
-        num   = int(num_m.group(1))
-        if num in seen_nums:
-            continue
-        seen_nums.add(num)
-        resultado.append((bloco, area))
+        num = int(num_m.group(1))
+        if num not in seen_nums:
+            seen_nums.add(num)
+            area = area_para_posicao(block_start, mapa_areas)
+            resultado.append((bloco, area))
+
+        prev_classe_end = block_end
 
     return resultado
+

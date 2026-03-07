@@ -24,9 +24,12 @@ Legal RAG system that drafts contestações/peças processuais using TJSC jurisp
 
 - [x] Scraper downloads TJSC informativo PDFs (`scraper/tjsc_informativos.py`)
 - [x] ~50 PDFs stored in `data/informativos/` (gitignored)
-- [x] `extraction/informativos.py` — extracts 1842 decisions from 50 PDFs with 0 errors
-  - `extrair_informativos(pdf_path) -> list[DecisaoExtraida]`
-  - Parses: ementa, relator, órgão julgador, origem, processo, data, classe, area_juridica, outcome, teses_de_julgamento, dispositivos_relevantes, jurisprudencia_relevante, ementa_secoes
+- [x] `extraction/` — full extraction module, 1842 decisions from 50 PDFs with 0 errors
+  - **API**: `InformativosExtractor().extrair(pdf_path) -> list[DecisaoExtraida]`
+  - **Models** (`extraction/models.py`): `DecisaoExtraida`, `AreaJuridica` (StrEnum), `Outcome` (StrEnum), `TesesDeJulgamento`, `EmentaSecao`
+  - **Fields**: ementa, relator, orgao_julgador, origem, numero_processo, data_julgamento, classe, area_juridica, outcome, teses_de_julgamento, dispositivos_relevantes, jurisprudencia_relevante, ementa_secoes, tipo_decisao, texto_raw
+  - **Internals** (`extraction/_internal/`): `text.py` (PDF text extraction + cleaning), `areas.py` (section→area mapping), `decisions.py` (block splitting + parsing), `patterns.py` (regex constants)
+- [ ] Next: `config.py` (1.1) → `db/` setup (1.2) → `ingestion/` pipeline (1.5)
 
 ---
 
@@ -38,12 +41,13 @@ Legal RAG system that drafts contestações/peças processuais using TJSC jurisp
 - [ ] **1.1** Project config (`config.py` with pydantic-settings, .env support)
 - [ ] **1.2** Database setup (PostgreSQL + pgvector, SQLAlchemy models, Alembic migrations)
   - Tables: `editions`, `documents`, `chunks`, `judges`, `arguments`, `argument_outcomes`
-- [x] **1.3 + 1.4** PDF extraction + metadata (`extraction/informativos.py` — PyMuPDF)
-  - `extrair_informativos(pdf_path) -> list[DecisaoExtraida]`
-  - Extracts: ementa, relator, órgão julgador, origem, processo (CNJ), data, classe
-  - Classifies: area_juridica (Civil/Comercial/Público/Criminal/etc.), outcome, teses_de_julgamento
-  - Enriches: dispositivos_relevantes (law articles), jurisprudencia_relevante (precedents), ementa_secoes (structured sub-sections)
-  - Handles: line-wrapped CNJ numbers, `Classe:\nvalue`, label-split metadata strategy
+- [x] **1.3 + 1.4** PDF extraction + metadata (`extraction/` module — PyMuPDF)
+  - `InformativosExtractor().extrair(pdf_path) -> list[DecisaoExtraida]`
+  - Models in `extraction/models.py`: `DecisaoExtraida`, `AreaJuridica`, `Outcome`, `TesesDeJulgamento`, `EmentaSecao`
+  - Internal helpers in `extraction/_internal/`: `text.py`, `areas.py`, `decisions.py`, `patterns.py`
+  - Extracts: ementa, relator, orgao_julgador, origem, numero_processo (CNJ), data_julgamento, classe, tipo_decisao
+  - Classifies: area_juridica (Civil/Comercial/Público/Criminal/etc.), outcome (StrEnum with 12 values)
+  - Enriches: teses_de_julgamento, dispositivos_relevantes, jurisprudencia_relevante, ementa_secoes
   - Results: 1842 decisions from 50 PDFs, 0 errors
 - [ ] **1.5** Store extracted documents + metadata in PostgreSQL
 
@@ -128,8 +132,15 @@ cashflux/
 │   └── tjsc_informativos.py
 │
 ├── extraction/                 ← [2] PDFs → structured Python objects (no DB, no LLM)
-│   ├── informativos.py     ←   TJSC informativo PDF → DecisaoExtraida models
-│   └── intimacoes.py       ←   uploaded intimação PDF → IntimacaoExtraida model
+│   ├── __init__.py         ←   public API exports
+│   ├── models.py           ←   DecisaoExtraida, AreaJuridica, Outcome, TesesDeJulgamento, EmentaSecao
+│   ├── informativos.py     ←   InformativosExtractor — TJSC informativo PDF → DecisaoExtraida list
+│   ├── intimacoes.py       ←   (planned) uploaded intimação PDF → IntimacaoExtraida model
+│   └── _internal/          ←   private helpers (text extraction, area mapping, decision parsing, regex patterns)
+│       ├── text.py         ←   extrair_texto_pdf, limpar_texto, dividir_secoes
+│       ├── areas.py        ←   construir_mapa_areas (section headers → AreaJuridica)
+│       ├── decisions.py    ←   dividir_decisoes, parsear_decisao
+│       └── patterns.py     ←   compiled regex constants
 │
 ├── ingestion/              ← [3] parsed decisions → chunks → embeddings → DB
 │   ├── chunk.py            ←   structured text → semantic chunks
@@ -221,3 +232,4 @@ Some also include "Dispositivos relevantes citados" and "Jurisprudência relevan
 - **Session 1**: Project setup, scraper working, defined roadmap. Next: start Phase 1.
 - **Session 2**: Created full folder structure. Added `{folder}.md` docs for all layers. Updated README.md. Next: implement Phase 1 (config.py + DB models + ingestion pipeline).
 - **Session 3**: Implemented `extraction/informativos.py` — full PDF extraction pipeline. 1842 decisions from 50 PDFs, 0 errors. Next: config.py + DB models (Phase 1.1–1.2) then ingestion pipeline (Phase 1.5).
+- **Session 4**: Refactored extraction into modular structure: `models.py` (domain types), `_internal/` (text.py, areas.py, decisions.py, patterns.py), `informativos.py` (orchestrator class `InformativosExtractor`). Updated CLAUDE.md. Next: implement config.py (1.1), db/ setup (1.2), ingestion pipeline (1.5).

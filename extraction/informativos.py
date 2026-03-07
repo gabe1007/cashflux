@@ -81,7 +81,7 @@ class InformativosExtractor:
 # ---------------------------------------------------------------------------
 
 
-if __name__ == "__main__":
+"""if __name__ == "__main__":
     import sys
 
     DATA_DIR = Path(__file__).parent.parent / "data" / "informativos"
@@ -89,7 +89,7 @@ if __name__ == "__main__":
     if len(sys.argv) > 1:
         pdf_path = Path(sys.argv[1])
     else:
-        pdfs = sorted(DATA_DIR.glob("informativo-158*.pdf"))
+        pdfs = sorted(DATA_DIR.glob("informativo-160*.pdf"))
         pdf_path = pdfs[0]
 
     extractor = InformativosExtractor()
@@ -126,3 +126,4 @@ if __name__ == "__main__":
             for s in d.ementa_secoes:
                 print(f"    {s.numero}. {s.titulo}: {s.texto[:80]}{'...' if len(s.texto) > 80 else ''}")
         print("-" * 72)
+"""

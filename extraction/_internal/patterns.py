@@ -58,7 +58,7 @@ PROCESSO_RE = re.compile(
 
 # All known metadata field labels (handles newlines within multi-word labels)
 META_LABEL_RE = re.compile(
-    r"(?:Processo|Relator[a]?|Juiz[a]?|Origem"
+    r"(?:Processo|Relator[a]?(?:\s+p/\s+o\s+acórdão)?|Juiz[a]?|Origem"
     r"|Órgão\s+Julgador|Data\s+de\s+Julgamento|Classe):",
     re.IGNORECASE,
 )

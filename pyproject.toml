@@ -9,3 +9,12 @@ dependencies = [
     "pydantic>=2.12.5",
     "pymupdf>=1.27.1",
 ]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.0.2",
+    "pytest-cov>=7.0.0",
+]
+
+[tool.pytest.ini_options]
+markers = ["integration: requires real PDF files in data/informativos/"]

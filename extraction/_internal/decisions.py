@@ -272,7 +272,7 @@ def dividir_decisoes(
 
         bloco = secao_ii[block_start:block_end].strip()
         num_m = re.match(r"^(\d+)\.", bloco)
-        if not num_m:
+        if not num_m:  # pragma: no cover
             prev_classe_end = block_end
             continue
         num = int(num_m.group(1))

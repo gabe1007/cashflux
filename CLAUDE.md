@@ -8,12 +8,31 @@ Legal RAG system that drafts contestações/peças processuais using TJSC jurisp
 
 - **Python 3.12** (uv for package management)
 - **LangChain + LangGraph** — orchestration, model abstraction (future switch to open-weight models)
-- **PostgreSQL + pgvector** — single DB for structured data + vector search
-- **SQLAlchemy + Alembic** — ORM + migrations
+- **PostgreSQL + pgvector** — vector similarity search on chunk embeddings
+- **Neo4j** — knowledge graph for structured relationships (judges, decisions, arguments, citations, win-rates)
+- **SQLAlchemy + Alembic** — ORM + migrations (PostgreSQL side)
 - **PyMuPDF** — PDF text extraction
 - **Chainlit** — chat interface (MVP)
 - **LangSmith** — observability
 - **Pydantic** — data validation + settings
+
+## Architecture Decision: Hybrid DB (Neo4j + pgvector)
+
+The system uses two databases, each for its strength:
+
+- **pgvector (PostgreSQL)** — semantic vector search on chunk embeddings. Handles "find ementas similar to this query" via cosine similarity. Stores: `editions`, `documents`, `chunks` (with VECTOR columns).
+- **Neo4j (knowledge graph)** — structured relationships and graph traversals. Handles: judge tendency queries, argument win-rate aggregations, citation networks, and the future Base B overlay. Stores nodes (Judge, Decision, Thesis, Dispositivo, Precedent, Chamber) and their relationships.
+
+**Why hybrid instead of single DB:**
+- The killer feature (judge × argument → win-rate) is a graph traversal that gets complex with SQL JOINs as filters multiply (chamber, area, class, time range, cited articles).
+- Citation chains (STF ruling → cited by N TJSC decisions → outcomes per judge) are multi-hop queries native to graph DBs.
+- Base B (Phase 6) overlays firm filings on the same graph — a natural graph merge operation.
+- pgvector remains best-in-class for vector similarity search; Neo4j's vector index is less mature.
+
+**Data flow:**
+- `ingestion/` writes to both stores: chunks+embeddings → pgvector, structured relationships → Neo4j
+- `retrieval/` queries pgvector for semantic search, enriches results with Neo4j graph context
+- `analytics/` queries Neo4j exclusively (graph traversals for win-rates and tendencies)
 
 ## Knowledge Bases
 
@@ -24,12 +43,24 @@ Legal RAG system that drafts contestações/peças processuais using TJSC jurisp
 
 - [x] Scraper downloads TJSC informativo PDFs (`scraper/tjsc_informativos.py`)
 - [x] ~50 PDFs stored in `data/informativos/` (gitignored)
-- [x] `extraction/` — full extraction module, 1842 decisions from 50 PDFs with 0 errors
+- [x] `extraction/` — full extraction module, 1788 decisions from 50 PDFs with 0 errors
   - **API**: `InformativosExtractor().extrair(pdf_path) -> list[DecisaoExtraida]`
   - **Models** (`extraction/models.py`): `DecisaoExtraida`, `AreaJuridica` (StrEnum), `Outcome` (StrEnum), `TesesDeJulgamento`, `EmentaSecao`
   - **Fields**: ementa, relator, orgao_julgador, origem, numero_processo, data_julgamento, classe, area_juridica, outcome, teses_de_julgamento, dispositivos_relevantes, jurisprudencia_relevante, ementa_secoes, tipo_decisao, texto_raw
   - **Internals** (`extraction/_internal/`): `text.py` (PDF text extraction + cleaning), `areas.py` (section→area mapping), `decisions.py` (block splitting + parsing), `patterns.py` (regex constants)
-- [ ] Next: `config.py` (1.1) → `db/` setup (1.2) → `ingestion/` pipeline (1.5)
+- [x] `config.py` — pydantic-settings singleton (database URL, embedding config, chunk sizes)
+- [x] `db/` — PostgreSQL + pgvector, async SQLAlchemy models, Alembic migrations
+  - **Tables (Phase 1)**: `editions`, `documents`, `chunks` (with pgvector VECTOR(1536))
+  - **Connection**: async engine + `get_session()` context manager
+  - **Docker**: `docker-compose.yml` with `pgvector/pgvector:pg16`
+- [ ] `graph/` — Neo4j knowledge graph (planned, not yet implemented)
+  - Will store: Judge, Decision, Thesis, Dispositivo, Precedent, Chamber nodes + relationships
+  - Queried by `analytics/` and `retrieval/` layers
+- [x] `ingestion/` — full pipeline: extract → chunk → embed → store
+  - `chunk.py`: section-aware chunking (uses `ementa_secoes` when available, sentence-boundary splitting otherwise)
+  - `embed.py`: provider-agnostic embeddings via LangChain (openai/huggingface/cohere, configurable via `EMBEDDING_PROVIDER`)
+  - `pipeline.py`: orchestrator, idempotent (skips already-ingested PDFs), one transaction per PDF
+- [ ] Next: write tests for ingestion, run full pipeline on all PDFs, then build retrieval layer (Phase 2.3)
 
 ---
 
@@ -38,9 +69,10 @@ Legal RAG system that drafts contestações/peças processuais using TJSC jurisp
 ### Phase 1 — Infrastructure & PDF Extraction
 > Goal: parse downloaded PDFs into structured text, set up the database
 
-- [ ] **1.1** Project config (`config.py` with pydantic-settings, .env support)
-- [ ] **1.2** Database setup (PostgreSQL + pgvector, SQLAlchemy models, Alembic migrations)
-  - Tables: `editions`, `documents`, `chunks`, `judges`, `arguments`, `argument_outcomes`
+- [x] **1.1** Project config (`config.py` with pydantic-settings, `.env` support)
+- [x] **1.2** Database setup (PostgreSQL + pgvector via Docker, SQLAlchemy async models, Alembic migrations)
+  - Phase 1 tables: `editions`, `documents`, `chunks` (with pgvector VECTOR)
+  - Phase 3: structured relationships move to Neo4j knowledge graph (see Phase 2.4)
 - [x] **1.3 + 1.4** PDF extraction + metadata (`extraction/` module — PyMuPDF)
   - `InformativosExtractor().extrair(pdf_path) -> list[DecisaoExtraida]`
   - Models in `extraction/models.py`: `DecisaoExtraida`, `AreaJuridica`, `Outcome`, `TesesDeJulgamento`, `EmentaSecao`
@@ -48,32 +80,36 @@ Legal RAG system that drafts contestações/peças processuais using TJSC jurisp
   - Extracts: ementa, relator, orgao_julgador, origem, numero_processo (CNJ), data_julgamento, classe, tipo_decisao
   - Classifies: area_juridica (Civil/Comercial/Público/Criminal/etc.), outcome (StrEnum with 12 values)
   - Enriches: teses_de_julgamento, dispositivos_relevantes, jurisprudencia_relevante, ementa_secoes
-  - Results: 1842 decisions from 50 PDFs, 0 errors
-- [ ] **1.5** Store extracted documents + metadata in PostgreSQL
+  - Results: 1788 decisions from 50 PDFs, 0 errors
+- [x] **1.5** Ingestion pipeline (`ingestion/`): extract → chunk → embed → store in PostgreSQL
+  - Section-aware chunking via `ingestion/chunk.py`
+  - Provider-agnostic embeddings via `ingestion/embed.py` (openai/huggingface/cohere, set `EMBEDDING_PROVIDER` in `.env`)
+  - Orchestrator via `ingestion/pipeline.py` (idempotent, per-PDF transactions)
 
-### Phase 2 — Chunking & Embedding
+### Phase 2 — Chunking, Embedding & Retrieval
 > Goal: make the jurisprudence searchable via semantic similarity
 
-- [ ] **2.1** Chunking strategy (`ingestion/chunk.py`)
-  - Semantic chunks respecting legal document structure
-  - Preserve metadata linkage to parent document
-- [ ] **2.2** Embedding generation
-  - Choose embedding model (via LangChain for portability)
-  - Generate and store embeddings in pgvector
+- [x] **2.1** Chunking strategy (`ingestion/chunk.py`) — done in Phase 1.5
+- [x] **2.2** Embedding generation (`ingestion/embed.py`) — done in Phase 1.5
 - [ ] **2.3** Build retrieval layer
-  - Hybrid search: vector similarity + metadata filters (judge, outcome, topic)
+  - Hybrid search: vector similarity (pgvector) + graph context (Neo4j)
   - Test retrieval quality with sample queries
+- [ ] **2.4** Neo4j knowledge graph setup
+  - Docker container + Python driver (`neo4j` package)
+  - Graph schema: Judge, Decision, Thesis, Dispositivo, Precedent, Chamber nodes
+  - Relationships: DECIDED, HAS_THESIS, CITES_LAW, CITES_PRECEDENT, BELONGS_TO_CHAMBER, etc.
+  - Populate graph from existing extracted data
+  - Update `ingestion/pipeline.py` to write to both pgvector and Neo4j
 
 ### Phase 3 — Judge Tendency & Argument Win-Rate Engine (Public Data)
-> Goal: build structured judge/argument analytics from TJSC informativos alone
+> Goal: build structured judge/argument analytics from the Neo4j knowledge graph
 
-From public informativos we can extract per decision:
-- **Relator** (judge/desembargador name)
-- **Órgão Julgador** (chamber)
-- **Outcome** (procedente/improcedente, provido/desprovido)
-- **Tese de Julgamento** (legal theses/arguments)
-- **Legal area** (Civil, Comercial, Público, Criminal)
-- **Case class** (Apelação, Agravo, Ação Rescisória, etc.)
+From the graph we can traverse per decision:
+- **Judge** → decisions → outcomes (tendency profile)
+- **Judge** → decisions → theses → outcomes (argument win-rate)
+- **Chamber** → decisions → outcomes (chamber patterns)
+- **Dispositivo** → cited by decisions → judges → outcomes (which judges favor which legal basis)
+- **Precedent** → cited by decisions → outcomes (citation impact)
 
 This enables "judge tendency" analysis WITHOUT client data:
 - "Des. João Marcos Buch upholds CDC art. 14 claims 85% of the time"
@@ -82,11 +118,11 @@ This enables "judge tendency" analysis WITHOUT client data:
 
 Client data (Phase 6) would later add the firm's own performance layer on top.
 
-- [ ] **3.1** Argument/thesis extraction from documents
-  - Parse "Tese de Julgamento" sections from each decision
-  - Classify arguments into a taxonomy (LLM-assisted)
-- [ ] **3.2** Judge tendency tracking
-  - Populate `judge_tendencies` table: judge × argument × area × outcome
+- [ ] **3.1** Argument/thesis classification
+  - Classify extracted teses into a taxonomy (LLM-assisted)
+  - Store as labeled nodes in Neo4j
+- [ ] **3.2** Judge tendency tracking via graph queries
+  - Cypher queries: `(j:Judge)-[:DECIDED]->(d:Decision)-[:HAS_THESIS]->(t:Thesis)` + outcome aggregation
   - Calculate win-rate statistics per judge per argument type
 - [ ] **3.3** Query interface: "how does judge X tend to rule on topic Y?"
 
@@ -111,8 +147,9 @@ Client data (Phase 6) would later add the firm's own performance layer on top.
 > Goal: incorporate the firm's own past filings
 
 - [ ] **6.1** Ingestion pipeline for firm documents (same pattern as Base A)
-- [ ] **6.2** Separate collection/namespace in pgvector
-- [ ] **6.3** Blend retrieval from both bases
+- [ ] **6.2** Separate collection/namespace in pgvector for embeddings
+- [ ] **6.3** Merge firm filings into Neo4j graph (firm arguments → link to same judges, precedents, dispositivos)
+- [ ] **6.4** Blend retrieval from both bases (pgvector semantic + Neo4j graph from both Base A and B)
 
 ---
 
@@ -123,7 +160,10 @@ cashflux/
 ├── CLAUDE.md               ← this file
 ├── README.md               ← project overview + data flow diagram
 ├── pyproject.toml
-├── config.py               ← pydantic-settings (consumed by all layers)
+├── config.py               ← pydantic-settings singleton (DB URL, embedding config, chunk sizes)
+├── .env.example            ← template for environment variables
+├── docker-compose.yml      ← PostgreSQL 16 + pgvector container
+├── alembic.ini             ← Alembic configuration (async, uses config.py)
 ├── main.py
 ├── data/
 │   └── informativos/       ← downloaded PDFs (gitignored)
@@ -143,21 +183,29 @@ cashflux/
 │       └── patterns.py     ←   compiled regex constants
 │
 ├── ingestion/              ← [3] parsed decisions → chunks → embeddings → DB
-│   ├── chunk.py            ←   structured text → semantic chunks
-│   ├── embed.py            ←   chunks → embeddings → pgvector
-│   └── pipeline.py         ←   orchestrates extraction→chunk→embed→store
+│   ├── __init__.py
+│   ├── chunk.py            ←   DecisaoExtraida → semantic ChunkResult list (section-aware)
+│   ├── embed.py            ←   chunks → embeddings via LangChain (openai/huggingface/cohere)
+│   └── pipeline.py         ←   orchestrates extract→chunk→embed→store (idempotent, per-PDF tx)
 │
-├── db/                     ← [4] shared persistence (SQLAlchemy + Alembic)
-│   ├── models.py           ←   editions, documents, chunks, judges, arguments, outcomes
-│   ├── connection.py       ←   engine + session factory
-│   └── migrations/         ←   Alembic migration scripts
+├── db/                     ← [4a] PostgreSQL + pgvector (embeddings + chunk storage)
+│   ├── __init__.py         ←   exports Base, Edition, Document, Chunk, get_session
+│   ├── models.py           ←   Phase 1: editions, documents, chunks (pgvector VECTOR)
+│   ├── connection.py       ←   async engine + async_sessionmaker + get_session()
+│   └── migrations/         ←   Alembic async migrations
 │
-├── analytics/              ← [5] DB → judge tendencies + argument win-rates
+├── graph/                  ← [4b] Neo4j knowledge graph (structured relationships)
+│   ├── connection.py       ←   Neo4j driver + session factory
+│   ├── schema.py           ←   node/relationship type definitions + constraints
+│   ├── queries.py          ←   reusable Cypher query templates
+│   └── populate.py         ←   bulk-load extracted data into the graph
+│
+├── analytics/              ← [5] Neo4j graph → judge tendencies + argument win-rates
 │   ├── judge_tendencies.py
 │   ├── argument_winrate.py
 │   └── query.py
 │
-├── retrieval/              ← [6] DB/pgvector → hybrid semantic + metadata search
+├── retrieval/              ← [6] pgvector semantic search + Neo4j graph context
 │   ├── search.py
 │   └── reranker.py
 │
@@ -233,3 +281,5 @@ Some also include "Dispositivos relevantes citados" and "Jurisprudência relevan
 - **Session 2**: Created full folder structure. Added `{folder}.md` docs for all layers. Updated README.md. Next: implement Phase 1 (config.py + DB models + ingestion pipeline).
 - **Session 3**: Implemented `extraction/informativos.py` — full PDF extraction pipeline. 1842 decisions from 50 PDFs, 0 errors. Next: config.py + DB models (Phase 1.1–1.2) then ingestion pipeline (Phase 1.5).
 - **Session 4**: Refactored extraction into modular structure: `models.py` (domain types), `_internal/` (text.py, areas.py, decisions.py, patterns.py), `informativos.py` (orchestrator class `InformativosExtractor`). Updated CLAUDE.md. Next: implement config.py (1.1), db/ setup (1.2), ingestion pipeline (1.5).
+- **Session 5**: Implemented Phases 1.1, 1.2, 1.5, 2.1, 2.2. Created `config.py` (pydantic-settings), `docker-compose.yml` (pgvector/pg16), `db/` layer (async SQLAlchemy models: editions, documents, chunks with VECTOR(1536); Alembic async migrations), `ingestion/` pipeline (section-aware chunking, LangChain OpenAI embeddings, idempotent orchestrator). All dependencies installed, DB running, migration applied. Next: write tests for ingestion/chunk.py, run full pipeline, build retrieval layer (Phase 2.3).
+- **Session 6**: Architecture decision — adopt **Neo4j + pgvector hybrid**. Analyzed extracted data (1788 decisions, 71 judges, 708 teses, 1186 dispositivos, 976 jurisprudência citations). The graph density and multi-hop query needs (judge × argument × area → win-rate, citation chains, Base B overlay) justify a dedicated graph DB. pgvector stays for semantic vector search; Neo4j handles structured relationships and analytics. Added `graph/` layer to project structure. Updated all `.md` docs. Next: write tests for ingestion, run full pipeline, then implement `graph/` layer (Phase 2.4).

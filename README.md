@@ -13,21 +13,25 @@ data/informativos/  (raw PDFs)
 [1] scraper/        → downloads PDFs from TJSC
         │
         ▼
-[2] extraction/         → PDFs → structured Python objects (no DB, no LLM)
-        │                      ▲
-        │                      └── also parses uploaded intimação PDFs (for agent)
+[2] extraction/     → PDFs → structured Python objects (no DB, no LLM)
+        │                  ▲
+        │                  └── also parses uploaded intimação PDFs (for agent)
         ▼
-[3] ingestion/      → parsed decisions → chunks → embeddings → DB
+[3] ingestion/      → parsed decisions → chunks + embeddings + graph
         │
-        ▼
-[4] db/             → PostgreSQL + pgvector (shared persistence layer)
-        │
-        ├──────────────────────┐
-        ▼                      ▼
-[5] analytics/          [6] retrieval/
-  judge tendencies        hybrid vector +
-  + win-rates             metadata search
-        │                      │
+        ├───────────────────────┐
+        ▼                       ▼
+[4a] db/                  [4b] graph/
+  PostgreSQL + pgvector     Neo4j knowledge graph
+  (embeddings + chunks)     (judges, decisions, arguments,
+        │                    citations, win-rates)
+        │                       │
+        ├──────────┐            │
+        ▼          │            ▼
+[6] retrieval/     │     [5] analytics/
+  vector search    │       graph traversals →
+  + graph context ←┘       judge tendencies +
+        │                  argument win-rates
         └──────────┬───────────┘
                    ▼
             [7] agent/         → LangGraph: drafts legal documents
@@ -38,31 +42,55 @@ data/informativos/  (raw PDFs)
 
 ## Tech Stack
 
-| Layer        | Technology                          |
-|--------------|-------------------------------------|
-| Language     | Python 3.12 (uv)                    |
-| Orchestration| LangChain + LangGraph               |
-| Database     | PostgreSQL + pgvector               |
-| ORM          | SQLAlchemy + Alembic                |
-| PDF parsing  | PyMuPDF                             |
-| UI           | Chainlit                            |
-| Observability| LangSmith                           |
-| Validation   | Pydantic                            |
+| Layer          | Technology                          |
+|----------------|-------------------------------------|
+| Language       | Python 3.12 (uv)                    |
+| Orchestration  | LangChain + LangGraph               |
+| Vector DB      | PostgreSQL + pgvector               |
+| Knowledge Graph| Neo4j                               |
+| ORM            | SQLAlchemy + Alembic (PostgreSQL)   |
+| PDF parsing    | PyMuPDF                             |
+| UI             | Chainlit                            |
+| Observability  | LangSmith                           |
+| Validation     | Pydantic                            |
+
+## Quick Start
+
+```bash
+# Start PostgreSQL + pgvector + Neo4j
+docker compose up -d
+
+# Install dependencies
+uv sync
+
+# Run database migrations
+uv run alembic upgrade head
+
+# Configure embedding provider in .env (see .env.example)
+# Supported: openai, huggingface, cohere
+
+# Ingest all informativo PDFs
+uv run python -m ingestion.pipeline
+```
 
 ## Folder Structure
 
 ```
 cashflux/
-├── config.py           ← global settings (Pydantic + .env), consumed by all layers
+├── config.py           ← pydantic-settings singleton (.env, DB URL, embedding config)
+├── .env.example        ← template for environment variables
+├── docker-compose.yml  ← PostgreSQL 16 + pgvector
+├── alembic.ini         ← Alembic config (async, reads from config.py)
 ├── main.py             ← CLI entry point
 ├── data/
 │   └── informativos/   ← raw PDFs (gitignored)
 ├── scraper/            ← [1] fetch PDFs from TJSC
-├── extraction/             ← [2] PDFs → structured Python objects
-├── ingestion/          ← [3] parsed decisions → chunks → embeddings → DB
-├── db/                 ← [4] SQLAlchemy models + Alembic migrations
-├── analytics/          ← [5] judge tendencies + argument win-rates
-├── retrieval/          ← [6] hybrid vector + metadata search
+├── extraction/         ← [2] PDFs → structured Python objects (no DB, no LLM)
+├── ingestion/          ← [3] extract → chunk → embed → store in pgvector + Neo4j
+├── db/                 ← [4a] PostgreSQL + pgvector (embeddings + chunks)
+├── graph/              ← [4b] Neo4j knowledge graph (relationships + analytics)
+├── analytics/          ← [5] Neo4j graph → judge tendencies + argument win-rates
+├── retrieval/          ← [6] pgvector semantic search + Neo4j graph context
 ├── agent/              ← [7] LangGraph agent that drafts legal documents
 ├── interface/          ← [8] Chainlit chat UI
 └── tests/              ← mirrors the layer structure above
@@ -70,14 +98,14 @@ cashflux/
 
 ## Implementation Phases
 
-| Phase | Scope                                      | Status      |
-|-------|--------------------------------------------|-------------|
-| 1     | Infrastructure + PDF extraction pipeline   | In progress |
-| 2     | Chunking + embeddings + vector search      | Not started |
-| 3     | Judge tendency + argument win-rate engine  | Not started |
-| 4     | LangGraph RAG agent                        | Not started |
-| 5     | Chainlit UI + LangSmith observability      | Not started |
-| 6     | Base B — law firm's own past filings       | Not started |
+| Phase | Scope                                                  | Status      |
+|-------|----------------------------------------------------|-------------|
+| 1     | Infrastructure + PDF extraction pipeline               | Done        |
+| 2     | Chunking + embeddings + vector search + Neo4j setup    | In progress |
+| 3     | Judge tendency + argument win-rate engine (Neo4j)      | Not started |
+| 4     | LangGraph RAG agent                                    | Not started |
+| 5     | Chainlit UI + LangSmith observability                  | Not started |
+| 6     | Base B — law firm's own past filings (graph merge)     | Not started |
 
 ## Knowledge Bases
 

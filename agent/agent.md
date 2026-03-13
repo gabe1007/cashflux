@@ -2,13 +2,14 @@
 
 ## Purpose
 LangGraph-powered agent that takes an intimação as input and drafts a contestação
-(or other peça processual) as output. Orchestrates retrieval and analytics to
-select the best arguments for the specific judge handling the case.
+(or other peça processual) as output. Orchestrates retrieval (pgvector + Neo4j)
+and analytics (Neo4j graph) to select the best arguments for the specific judge
+handling the case.
 
 ## Consumes from
 - `extraction/intimacoes.py` — structured `IntimacaoExtraida` from the uploaded PDF
-- `retrieval/` — relevant jurisprudence chunks
-- `analytics/` — judge tendency profile + argument win-rates
+- `retrieval/` — relevant jurisprudence chunks (pgvector semantic + Neo4j graph context)
+- `analytics/` — judge tendency profile + argument win-rates (Neo4j graph queries)
 - `config.py` — LLM model settings
 
 ## Produces to
@@ -20,13 +21,13 @@ select the best arguments for the specific judge handling the case.
 [parse_intimacao]          ←── extraction/intimacoes.py
       │
       ▼
-[identify_judge_and_area]
+[identify_judge_and_area]  ←── graph/ (Neo4j: normalize judge name, get profile)
       │
       ▼
-[retrieve_jurisprudence]   ←── retrieval/search.py + reranker.py
+[retrieve_jurisprudence]   ←── retrieval/search.py (pgvector + Neo4j context)
       │
       ▼
-[rank_arguments]           ←── analytics/query.py (win-rates)
+[rank_arguments]           ←── analytics/query.py (Neo4j: win-rates)
       │
       ▼
 [draft_peca]
@@ -44,9 +45,9 @@ and handles conditional edges (e.g., retry if retrieval returns too few results)
 ### `nodes.py`
 One async function per graph node:
 - `parse_intimacao` — calls `extraction/intimacoes.py` to extract case facts, legal area, and judge name
-- `identify_judge_and_area` — normalizes judge name against `judges` table
+- `identify_judge_and_area` — normalizes judge name against Neo4j `Judge` nodes
 - `retrieve_jurisprudence` — calls `retrieval/search.py` with filters from parsed intimação
-- `rank_arguments` — calls `analytics/query.py` to score and sort arguments by win-rate
+- `rank_arguments` — calls `analytics/query.py` to score and sort arguments by win-rate (Neo4j)
 - `draft_peca` — LLM call that writes the full peça using retrieved jurisprudence
 - `format_output` — structures the output into a `PecaProcessual` Pydantic model
 

@@ -81,7 +81,7 @@ class InformativosExtractor:
 # ---------------------------------------------------------------------------
 
 
-"""if __name__ == "__main__":
+if __name__ == "__main__":
     import sys
 
     DATA_DIR = Path(__file__).parent.parent / "data" / "informativos"
@@ -126,4 +126,3 @@ class InformativosExtractor:
             for s in d.ementa_secoes:
                 print(f"    {s.numero}. {s.titulo}: {s.texto[:80]}{'...' if len(s.texto) > 80 else ''}")
         print("-" * 72)
-"""

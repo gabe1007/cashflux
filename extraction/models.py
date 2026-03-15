@@ -95,18 +95,14 @@ class DecisaoExtraida(BaseModel):
 
     informativo_numero: str
     arquivo_origem: str
-
     numero_decisao: int
     numero_processo: str
     tipo_decisao: str
-
     relator: str
     orgao_julgador: str
     origem: str
     classe: str
-
     data_julgamento: str
-
     area_juridica: AreaJuridica
     ementa: str
     teses_de_julgamento: list[TesesDeJulgamento]

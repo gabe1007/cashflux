@@ -67,7 +67,7 @@ uv sync
 uv run alembic upgrade head
 
 # Configure embedding provider in .env (see .env.example)
-# Supported: openai, huggingface, cohere
+# Supported: openai, huggingface, cohere, gemini
 
 # Ingest all informativo PDFs
 uv run python -m ingestion.pipeline
@@ -81,9 +81,9 @@ cashflux/
 ├── .env.example        ← template for environment variables
 ├── docker-compose.yml  ← PostgreSQL 16 + pgvector
 ├── alembic.ini         ← Alembic config (async, reads from config.py)
-├── main.py             ← CLI entry point
 ├── data/
 │   └── informativos/   ← raw PDFs (gitignored)
+├── logs/               ← daily-rotated log files (gitignored)
 ├── scraper/            ← [1] fetch PDFs from TJSC
 ├── extraction/         ← [2] PDFs → structured Python objects (no DB, no LLM)
 ├── ingestion/          ← [3] extract → chunk → embed → store in pgvector + Neo4j

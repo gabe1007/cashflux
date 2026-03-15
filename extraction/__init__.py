@@ -7,7 +7,7 @@ from .models import (
     Outcome,
     TesesDeJulgamento,
 )
-from .informativos import InformativosExtractor
+from .informativos import extrair, numero_informativo
 
 __all__ = [
     "AreaJuridica",
@@ -15,5 +15,6 @@ __all__ = [
     "EmentaSecao",
     "Outcome",
     "TesesDeJulgamento",
-    "InformativosExtractor",
+    "extrair",
+    "numero_informativo",
 ]

@@ -56,10 +56,11 @@ The system uses two databases, each for its strength:
 - [ ] `graph/` — Neo4j knowledge graph (planned, not yet implemented)
   - Will store: Judge, Decision, Thesis, Dispositivo, Precedent, Chamber nodes + relationships
   - Queried by `analytics/` and `retrieval/` layers
-- [x] `ingestion/` — full pipeline: extract → chunk → embed → store
-  - `chunk.py`: section-aware chunking (uses `ementa_secoes` when available, sentence-boundary splitting otherwise)
-  - `embed.py`: provider-agnostic embeddings via LangChain (openai/huggingface/cohere, configurable via `EMBEDDING_PROVIDER`)
+- [x] `ingestion/` — full pipeline: extract → chunk → embed → store (pgvector)
+  - `chunk.py`: section-aware chunking — 3 types: ementa (uses `ementa_secoes` when available), tese, referencia. Sentence-boundary splitting at 5000 chars with 400 char overlap.
+  - `embed.py`: provider-agnostic embeddings via LangChain (openai/huggingface/cohere/gemini, configurable via `EMBEDDING_PROVIDER`)
   - `pipeline.py`: orchestrator, idempotent (skips already-ingested PDFs), one transaction per PDF
+- [x] Logging — daily-rotated log files in `logs/` (30-day retention) for both scraper and ingestion pipeline
 - [ ] Next: write tests for ingestion, run full pipeline on all PDFs, then build retrieval layer (Phase 2.3)
 
 ---
@@ -283,3 +284,4 @@ Some also include "Dispositivos relevantes citados" and "Jurisprudência relevan
 - **Session 4**: Refactored extraction into modular structure: `models.py` (domain types), `_internal/` (text.py, areas.py, decisions.py, patterns.py), `informativos.py` (orchestrator class `InformativosExtractor`). Updated CLAUDE.md. Next: implement config.py (1.1), db/ setup (1.2), ingestion pipeline (1.5).
 - **Session 5**: Implemented Phases 1.1, 1.2, 1.5, 2.1, 2.2. Created `config.py` (pydantic-settings), `docker-compose.yml` (pgvector/pg16), `db/` layer (async SQLAlchemy models: editions, documents, chunks with VECTOR(1536); Alembic async migrations), `ingestion/` pipeline (section-aware chunking, LangChain OpenAI embeddings, idempotent orchestrator). All dependencies installed, DB running, migration applied. Next: write tests for ingestion/chunk.py, run full pipeline, build retrieval layer (Phase 2.3).
 - **Session 6**: Architecture decision — adopt **Neo4j + pgvector hybrid**. Analyzed extracted data (1788 decisions, 71 judges, 708 teses, 1186 dispositivos, 976 jurisprudência citations). The graph density and multi-hop query needs (judge × argument × area → win-rate, citation chains, Base B overlay) justify a dedicated graph DB. pgvector stays for semantic vector search; Neo4j handles structured relationships and analytics. Added `graph/` layer to project structure. Updated all `.md` docs. Next: write tests for ingestion, run full pipeline, then implement `graph/` layer (Phase 2.4).
+- **Session 7**: Code review and polish. Added Gemini embedding support (`langchain-google-genai`). Replaced all `print()` in scraper with `logging`. Added daily-rotated log files (`TimedRotatingFileHandler`, 30-day retention) to both scraper and ingestion pipeline (`logs/scraper.log`, `logs/ingestion.log`). Fixed `_split_text` bug (int/str comparison on overlap guard). Updated chunk defaults to 5000 chars / 400 overlap to keep most ementas whole. Switched to relative imports in `ingestion/`. Updated `ingestion.md`, `scraper.md`, README, CLAUDE.md. Next: write tests for ingestion, run full pipeline, then implement `graph/` layer (Phase 2.4).

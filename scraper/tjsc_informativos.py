@@ -16,14 +16,18 @@ Usage:
 import argparse
 import asyncio
 import base64
+import logging
 import re
 from pathlib import Path
 from urllib.parse import urljoin
 
+from logging.handlers import TimedRotatingFileHandler
+logger = logging.getLogger(__name__)
+
 from playwright.async_api import Page, async_playwright
 
 DATA_DIR = Path(__file__).parent.parent / "data" / "informativos"
-SEARCH_URL = "http://busca.tjsc.jus.br/jurisprudencia/infojurisprudencia.jsp"
+SEARCH_URL = "http://busca.tjsc.jus.br/jurisprudencia/infojurisprudencia.jsp" # Futuro busca.tjsc.jus.br/jurisprudencia/
 DELAY_BETWEEN_DOWNLOADS = 1500
 
 
@@ -31,19 +35,20 @@ async def navigate_to_results(page: Page) -> None:
     """
     Navigate directly to the informativo search page and trigger a search.
     """
-    print("→ Opening informativo search page...")
+    logger.info("Opening informativo search page...")
     await page.goto(SEARCH_URL, wait_until="domcontentloaded", timeout=30000)
     await page.wait_for_timeout(1000)
 
-    print("→ Clicking 'Pesquisar'...")
+    logger.info("Clicking 'Pesquisar'...")
     await page.get_by_role("button", name=re.compile(r"pesquisar", re.IGNORECASE)).click()
     await page.wait_for_load_state("domcontentloaded")
     await page.wait_for_timeout(2000)
 
 
-async def _collect_entries_on_page(page: Page, seen_urls: set[str]) -> list[dict]:
+async def _collect_entries_on_page(page: Page, seen_editions: set[str]) -> list[dict]:
     """
-    Collect all informativo entries from the current results page.
+    Collect unique informativo editions from the current results page.
+    Deduplicates by edition number (e.g. '158'), not by URL.
     """
     all_links = page.get_by_role("link")
     count = await all_links.count()
@@ -54,18 +59,15 @@ async def _collect_entries_on_page(page: Page, seen_urls: set[str]) -> list[dict
         href = await link.get_attribute("href") or ""
         if not text or "categoria=informativo" not in href:
             continue
-        if href in seen_urls:
+        edition = parse_edition(text)
+        if edition in seen_editions:
             continue
-        seen_urls.add(href)
+        seen_editions.add(edition)
         full_url = urljoin(page.url, href)
-        # Extract unique id from URL for filename
-        id_match = re.search(r"id=(\d+)", href)
-        entry_id = id_match.group(1) if id_match else str(len(seen_urls))
         new_items.append({
             "text": text,
             "href": full_url,
-            "edition": parse_edition(text),
-            "entry_id": entry_id,
+            "edition": edition,
         })
     return new_items
 
@@ -89,7 +91,7 @@ async def discover_links(page: Page, target: int) -> list[dict]:
     # Page 1 is already loaded
     new = await _collect_entries_on_page(page, seen)
     informativos.extend(new)
-    print(f"    page 1: +{len(new)} editions (total {len(informativos)})")
+    logger.info("page 1: +%d editions (total %d)", len(new), len(informativos))
 
     pg = 2
     while len(informativos) < target and pg <= 500:
@@ -110,11 +112,11 @@ async def discover_links(page: Page, target: int) -> list[dict]:
                 await page.wait_for_timeout(1500)
                 new = await _collect_entries_on_page(page, seen)
             if not new:
-                print(f"    no more editions found after page {pg}")
+                logger.info("No more editions found after page %d", pg)
                 break
 
         informativos.extend(new)
-        print(f"    page {pg}: +{len(new)} editions (total {len(informativos)})")
+        logger.info("page %d: +%d editions (total %d)", pg, len(new), len(informativos))
         pg += 1
 
     return informativos
@@ -179,50 +181,49 @@ async def scrape(max_editions: int, headless: bool) -> None:
         try:
             await navigate_to_results(page)
         except Exception as e:
-            print(f"\n✗ Navigation failed: {e}")
+            logger.error("Navigation failed: %s", e)
             await page.screenshot(path="debug_navigation_error.png")
-            print("  Screenshot saved to debug_navigation_error.png")
+            logger.info("Screenshot saved to debug_navigation_error.png")
             await browser.close()
             return
 
-        print("\n→ Discovering informativo editions (paginating)...")
+        logger.info("Discovering informativo editions (paginating)...")
         informativos = await discover_links(page, target=max_editions)
 
         if not informativos:
-            print("✗ No informativo links found.")
+            logger.warning("No informativo links found.")
             await page.screenshot(path="debug_no_links.png")
-            print(f"  Current URL: {page.url}")
-            print("  Screenshot saved to debug_no_links.png")
+            logger.info("Current URL: %s", page.url)
+            logger.info("Screenshot saved to debug_no_links.png")
             await browser.close()
             return
 
-        print(f"  Found {len(informativos)} editions:\n")
+        logger.info("Found %d editions", len(informativos))
         for item in informativos[:max_editions]:
-            print(f"  [{parse_edition(item['text'])}] {item['text']}")
+            logger.info("[%s] %s", parse_edition(item['text']), item['text'])
 
-        print(f"\n→ Downloading up to {max_editions} editions...\n")
+        logger.info("Downloading up to %d editions...", max_editions)
         downloaded = 0
         skipped = 0
 
         for item in informativos[:max_editions]:
-            fname = f"informativo-{item['edition']}-{item['entry_id']}.pdf"
+            fname = f"informativo-{item['edition']}.pdf"
             output_path = DATA_DIR / fname
 
             if output_path.exists():
-                print(f"  skip  {fname} (already exists)")
+                logger.info("skip %s (already exists)", fname)
                 skipped += 1
                 continue
 
-            print(f"  ↓     {fname} ...", end=" ", flush=True)
             try:
                 await save_as_pdf(page, item["href"], output_path)
-                print("✓")
+                logger.info("downloaded %s", fname)
                 downloaded += 1
                 await page.wait_for_timeout(DELAY_BETWEEN_DOWNLOADS)
             except Exception as e:
-                print(f"✗ ({e})")
+                logger.error("failed %s: %s", fname, e)
 
-        print(f"\n✓ Done. {downloaded} downloaded, {skipped} skipped → {DATA_DIR}/")
+        logger.info("Done. %d downloaded, %d skipped -> %s/", downloaded, skipped, DATA_DIR)
         await browser.close()
 
 
@@ -231,6 +232,22 @@ def main() -> None:
     parser.add_argument("--max", type=int, default=50, help="Max editions to download")
     parser.add_argument("--no-headless", action="store_true", help="Show browser window (for debugging)")
     args = parser.parse_args()
+
+    log_dir = Path("logs")
+    log_dir.mkdir(exist_ok=True)
+
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+        handlers=[
+            logging.StreamHandler(),
+            TimedRotatingFileHandler(
+                log_dir / "scraper.log",
+                when="midnight",
+                backupCount=30,
+            ),
+        ],
+    )
 
     asyncio.run(scrape(max_editions=args.max, headless=not args.no_headless))
 

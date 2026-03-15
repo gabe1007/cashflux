@@ -1,45 +1,42 @@
-"""Tests for extraction/informativos.py — InformativosExtractor orchestrator."""
+"""Tests for extraction/informativos.py — extrair + numero_informativo."""
 
 from pathlib import Path
 
 import fitz
 import pytest
 
-from extraction.informativos import InformativosExtractor
+from extraction.informativos import extrair, numero_informativo
 from extraction.models import AreaJuridica, Outcome
 
 DATA_DIR = Path(__file__).parent.parent.parent / "data" / "informativos"
 
 
 # ---------------------------------------------------------------------------
-# _numero_informativo
+# numero_informativo
 # ---------------------------------------------------------------------------
 
 
 class TestNumeroInformativo:
-    def setup_method(self):
-        self.extractor = InformativosExtractor()
-
     def test_extracts_number_from_filename(self):
         path = Path("informativo-160-abc123.pdf")
-        assert self.extractor._numero_informativo(path) == "160"
+        assert numero_informativo(path) == "160"
 
     def test_three_digit_number(self):
         path = Path("informativo-157-xyz.pdf")
-        assert self.extractor._numero_informativo(path) == "157"
+        assert numero_informativo(path) == "157"
 
     def test_no_match_returns_000(self):
         path = Path("random-file.pdf")
-        assert self.extractor._numero_informativo(path) == "000"
+        assert numero_informativo(path) == "000"
 
     def test_multi_digit_number(self):
         path = Path("informativo-9-short.pdf")
-        assert self.extractor._numero_informativo(path) == "9"
+        assert numero_informativo(path) == "9"
 
     def test_four_digit_number(self):
         """Future-proof: edition numbers may eventually exceed three digits."""
         path = Path("informativo-1000-future.pdf")
-        assert self.extractor._numero_informativo(path) == "1000"
+        assert numero_informativo(path) == "1000"
 
 
 # ---------------------------------------------------------------------------
@@ -62,8 +59,7 @@ class TestExtrairIntegration:
         return pdfs[0]
 
     def test_extracts_decisions_from_real_pdf(self, pdf_path):
-        extractor = InformativosExtractor()
-        decisoes = extractor.extrair(pdf_path)
+        decisoes = extrair(pdf_path)
 
         assert len(decisoes) > 0, "Should extract at least one decision"
 
@@ -78,14 +74,12 @@ class TestExtrairIntegration:
             assert d.arquivo_origem == pdf_path.name
 
     def test_decisions_sorted_by_number(self, pdf_path):
-        extractor = InformativosExtractor()
-        decisoes = extractor.extrair(pdf_path)
+        decisoes = extrair(pdf_path)
         numeros = [d.numero_decisao for d in decisoes]
         assert numeros == sorted(numeros)
 
     def test_no_duplicate_decision_numbers(self, pdf_path):
-        extractor = InformativosExtractor()
-        decisoes = extractor.extrair(pdf_path)
+        decisoes = extrair(pdf_path)
         numeros = [d.numero_decisao for d in decisoes]
         assert len(numeros) == len(set(numeros))
 
@@ -98,10 +92,9 @@ class TestExtrairIntegration:
 class TestExtrairEdgeCases:
     def test_extrair_on_nonexistent_file_raises(self):
         """PyMuPDF propagates the OS error when the file does not exist.
-        This documents that InformativosExtractor does NOT swallow the error."""
-        extractor = InformativosExtractor()
+        This documents that extrair() does NOT swallow the error."""
         with pytest.raises((FileNotFoundError, Exception)):
-            extractor.extrair(Path("/nonexistent/path/informativo-000-x.pdf"))
+            extrair(Path("/nonexistent/path/informativo-000-x.pdf"))
 
     def test_extrair_on_non_pdf_raises(self, tmp_path):
         """Passing a plain text file (not a PDF) to extrair() should raise
@@ -109,16 +102,14 @@ class TestExtrairEdgeCases:
         This documents the failure contract so callers know to guard against it."""
         fake_pdf = tmp_path / "informativo-000-fake.pdf"
         fake_pdf.write_text("this is not a pdf", encoding="utf-8")
-        extractor = InformativosExtractor()
         with pytest.raises((fitz.FileDataError, fitz.EmptyFileError, Exception)):
-            extractor.extrair(fake_pdf)
+            extrair(fake_pdf)
 
     def test_extrair_returns_empty_when_no_secao_ii(self):
         from unittest.mock import patch
-        
+
         with patch("extraction.informativos.extrair_texto_pdf") as mock_extrair:
             # Provide text that does not contain 'II - DECISÕES'
             mock_extrair.return_value = "I - SUMA\nAlgum sumário aqui. Fim."
-            extractor = InformativosExtractor()
-            result = extractor.extrair(Path("informativo-160-dummy.pdf"))
+            result = extrair(Path("informativo-160-dummy.pdf"))
             assert result == []

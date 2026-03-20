@@ -57,20 +57,19 @@ data/informativos/  (raw PDFs)
 ## Quick Start
 
 ```bash
-# Start PostgreSQL + pgvector + Neo4j
-docker compose up -d
-
 # Install dependencies
 uv sync
 
-# Run database migrations
-uv run alembic upgrade head
+# Configure .env with your Supabase DATABASE_URL and API keys (see .env.example)
+
+# Run database migrations (use --active on Windows)
+uv run --active alembic upgrade head
 
 # Configure embedding provider in .env (see .env.example)
 # Supported: openai, huggingface, cohere, gemini
 
 # Ingest all informativo PDFs
-uv run python -m ingestion.pipeline
+uv run --active python -m ingestion.pipeline
 ```
 
 ## Folder Structure
@@ -79,7 +78,7 @@ uv run python -m ingestion.pipeline
 cashflux/
 ├── config.py           ← pydantic-settings singleton (.env, DB URL, embedding config)
 ├── .env.example        ← template for environment variables
-├── docker-compose.yml  ← PostgreSQL 16 + pgvector
+├── .env                ← environment variables (gitignored)
 ├── alembic.ini         ← Alembic config (async, reads from config.py)
 ├── data/
 │   └── informativos/   ← raw PDFs (gitignored)

@@ -22,7 +22,7 @@ class Settings(BaseSettings):
     )
 
     # Database
-    database_url: str = "postgresql+asyncpg://cashflux:cashflux@localhost:5432/cashflux"
+    database_url: str = ""  # set DATABASE_URL in .env (Supabase)
 
     # Embeddings — provider-agnostic
     # provider: "openai" | "huggingface" | "cohere" | etc.

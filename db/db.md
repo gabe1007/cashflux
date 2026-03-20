@@ -30,10 +30,13 @@ SQLAlchemy ORM models:
 ### `connection.py`
 Creates the SQLAlchemy async engine and session factory from `config.py`.
 Exposes a `get_session()` context manager used across all layers.
+Connects to Supabase PostgreSQL with `ssl=False` (Supabase's self-signed cert
+is not verifiable from Windows Python without downloading the CA certificate).
 
 ### `migrations/`
-Alembic migration scripts. Run with `uv run alembic upgrade head`.
+Alembic migration scripts. Run with `uv run --active alembic upgrade head`.
 Each schema change gets its own versioned migration file.
+See `migrations/migrations.md` for full usage and reset instructions.
 
 ## What moved to Neo4j
 The following were originally planned as PostgreSQL tables but now live in the
@@ -44,6 +47,7 @@ Neo4j knowledge graph (`graph/`):
 - **Citations** — dispositivos relevantes + jurisprudência relevante as graph nodes
 
 ## Notes
-- pgvector extension must be enabled in PostgreSQL before running migrations
+- Database hosted on **Supabase** (PostgreSQL with pgvector extension available)
+- pgvector extension is enabled via `CREATE EXTENSION IF NOT EXISTS vector` in the first migration
 - The `chunks` table stores embeddings as `VECTOR(n)` columns via pgvector
 - All models use async SQLAlchemy (asyncpg driver)

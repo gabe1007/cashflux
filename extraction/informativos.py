@@ -66,3 +66,6 @@ def numero_informativo(caminho: Path) -> str:
     """Extract informativo edition number from filename, e.g. '157'."""
     m = re.search(r"informativo-(\d+)", caminho.name)
     return m.group(1) if m else "000"
+
+if __name__ == "__main__":
+    docs = extrair(Path("data/informativos/informativo-159.pdf"))

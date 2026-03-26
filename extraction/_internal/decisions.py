@@ -17,6 +17,8 @@ import re
 from ..models import AreaJuridica, DecisaoExtraida, EmentaSecao, Outcome, TesesDeJulgamento
 from .areas import area_para_posicao
 from .patterns import (
+    BARE_COURT_RE,
+    CITATION_START_RE,
     CLASSE_RE,
     DATA_RE,
     DISPOSITIVOS_RE,
@@ -62,6 +64,46 @@ def _extrair_teses(bloco: str) -> list[TesesDeJulgamento]:
     return teses
 
 
+def _smart_split_citations(raw: str) -> list[str]:
+    """
+    Split on ';' only when the next segment starts a new citation.
+
+    Some clerks use ';' between fields within a single citation (e.g. court;
+    case number; relator; chamber; date). Naive split(";") creates fragments.
+    This function only splits when the next segment begins with a known court
+    or case-type prefix, and merges bare court names with the following segment.
+    """
+    parts = raw.split(";")
+    citations: list[str] = []
+    current = ""
+
+    for part in parts:
+        cleaned = normalizar_campo(part).strip(". ")
+        if not cleaned:
+            continue
+
+        if CITATION_START_RE.match(cleaned) and current:
+            citations.append(current.strip(". "))
+            current = cleaned
+        elif current:
+            current += "; " + cleaned
+        else:
+            current = cleaned
+
+    if current:
+        citations.append(current.strip(". "))
+
+    # Merge bare court names (e.g. "TJSP") with the next citation
+    merged: list[str] = []
+    for c in citations:
+        if merged and BARE_COURT_RE.match(merged[-1]):
+            merged[-1] = merged[-1] + "; " + c
+        else:
+            merged.append(c)
+
+    return [c for c in merged if c]
+
+
 def _extrair_dispositivos(bloco: str) -> list[str]:
     """
     Extract law articles from 'Dispositivos relevantes citados:' section.
@@ -69,9 +111,7 @@ def _extrair_dispositivos(bloco: str) -> list[str]:
     m = DISPOSITIVOS_RE.search(bloco)
     if not m:
         return []
-    raw   = m.group(1)
-    items = [normalizar_campo(item).strip(". ") for item in raw.split(";")]
-    return [item for item in items if item]
+    return _smart_split_citations(m.group(1))
 
 
 def _extrair_jurisprudencia(bloco: str) -> list[str]:
@@ -81,9 +121,7 @@ def _extrair_jurisprudencia(bloco: str) -> list[str]:
     m = JURISPRUDENCIA_RE.search(bloco)
     if not m:
         return []
-    raw   = m.group(1)
-    items = [normalizar_campo(item).strip(". ") for item in raw.split(";")]
-    return [item for item in items if item]
+    return _smart_split_citations(m.group(1))
 
 
 def _extrair_ementa_secoes(ementa: str) -> list[EmentaSecao]:

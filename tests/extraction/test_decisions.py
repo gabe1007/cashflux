@@ -195,6 +195,25 @@ class TestExtrairJurisprudencia:
     def test_no_section_returns_empty(self):
         assert _extrair_jurisprudencia(BLOCO_SEM_TESES) == []
 
+    def test_smart_split_keeps_internal_semicolons(self):
+        """When ';' separates fields within a citation (court; case; relator),
+        they should stay as one citation, not be split into fragments."""
+        bloco = (
+            "1. EMENTA: TESTE.\n"
+            "Jurisprudência relevante citada: TJSP; "
+            "Apelação Cível 1002663-66.2020.8.26.0045; "
+            "Relator (a): Neto Barbosa; "
+            "Órgão Julgador: 29ª Câmara.\n"
+            "Processo: 0000001-11.2024.8.24.0001 (Acórdão)\n"
+            "Relator: Des. Teste\nOrigem: Capital\n"
+            "Órgão Julgador: 1a Câmara\n"
+            "Data de Julgamento: 01/01/2024\nClasse: Apelação"
+        )
+        juris = _extrair_jurisprudencia(bloco)
+        assert len(juris) == 1
+        assert "TJSP" in juris[0]
+        assert "Apelação Cível" in juris[0]
+
 
 # ---------------------------------------------------------------------------
 # _extrair_ementa_secoes

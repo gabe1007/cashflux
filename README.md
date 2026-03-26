@@ -17,22 +17,20 @@ data/informativos/  (raw PDFs)
         │                  ▲
         │                  └── also parses uploaded intimação PDFs (for agent)
         ▼
-[3] ingestion/      → parsed decisions → chunks + embeddings + graph
+[3] ingestion/      → parsed decisions → chunks + embeddings
         │
-        ├───────────────────────┐
-        ▼                       ▼
-[4a] db/                  [4b] graph/
-  PostgreSQL + pgvector     Neo4j knowledge graph
-  (embeddings + chunks)     (judges, decisions, arguments,
-        │                    citations, win-rates)
-        │                       │
-        ├──────────┐            │
-        ▼          │            ▼
-[6] retrieval/     │     [5] analytics/
-  vector search    │       graph traversals →
-  + graph context ←┘       judge tendencies +
-        │                  argument win-rates
-        └──────────┬───────────┘
+        ▼
+[4] db/
+  PostgreSQL + pgvector
+  (embeddings + chunks)
+        │
+        ├──────────────────────┐
+        ▼                      ▼
+[5] analytics/          [6] retrieval/
+  SQL aggregations →      vector search
+  judge tendencies +         │
+  argument win-rates         │
+        └──────────┬──────────┘
                    ▼
             [7] agent/         → LangGraph: drafts legal documents
                    │
@@ -47,8 +45,7 @@ data/informativos/  (raw PDFs)
 | Language       | Python 3.12 (uv)                    |
 | Orchestration  | LangChain + LangGraph               |
 | Vector DB      | PostgreSQL + pgvector               |
-| Knowledge Graph| Neo4j                               |
-| ORM            | SQLAlchemy + Alembic (PostgreSQL)   |
+| ORM            | SQLAlchemy + Alembic                |
 | PDF parsing    | PyMuPDF                             |
 | UI             | Chainlit                            |
 | Observability  | LangSmith                           |
@@ -85,11 +82,10 @@ cashflux/
 ├── logs/               ← daily-rotated log files (gitignored)
 ├── scraper/            ← [1] fetch PDFs from TJSC
 ├── extraction/         ← [2] PDFs → structured Python objects (no DB, no LLM)
-├── ingestion/          ← [3] extract → chunk → embed → store in pgvector + Neo4j
-├── db/                 ← [4a] PostgreSQL + pgvector (embeddings + chunks)
-├── graph/              ← [4b] Neo4j knowledge graph (relationships + analytics)
-├── analytics/          ← [5] Neo4j graph → judge tendencies + argument win-rates
-├── retrieval/          ← [6] pgvector semantic search + Neo4j graph context
+├── ingestion/          ← [3] extract → chunk → embed → store in pgvector
+├── db/                 ← [4] PostgreSQL + pgvector (embeddings + chunks)
+├── analytics/          ← [5] SQL queries → judge tendencies + argument win-rates
+├── retrieval/          ← [6] pgvector semantic search
 ├── agent/              ← [7] LangGraph agent that drafts legal documents
 ├── interface/          ← [8] Chainlit chat UI
 └── tests/              ← mirrors the layer structure above
@@ -100,11 +96,11 @@ cashflux/
 | Phase | Scope                                                  | Status      |
 |-------|----------------------------------------------------|-------------|
 | 1     | Infrastructure + PDF extraction pipeline               | Done        |
-| 2     | Chunking + embeddings + vector search + Neo4j setup    | In progress |
-| 3     | Judge tendency + argument win-rate engine (Neo4j)      | Not started |
+| 2     | Chunking + embeddings + vector search                  | In progress |
+| 3     | Judge tendency + argument win-rate engine (SQL)        | Not started |
 | 4     | LangGraph RAG agent                                    | Not started |
 | 5     | Chainlit UI + LangSmith observability                  | Not started |
-| 6     | Base B — law firm's own past filings (graph merge)     | Not started |
+| 6     | Base B — law firm's own past filings                   | Not started |
 
 ## Knowledge Bases
 

@@ -21,8 +21,8 @@ class Settings(BaseSettings):
         extra             = "ignore",
     )
 
-    # Database
-    database_url: str = ""  # set DATABASE_URL in .env (Supabase)
+    # Database (Supabase PostgreSQL)
+    database_url: str = ""  # set DATABASE_URL in .env
 
     # Embeddings — provider-agnostic
     # provider: "openai" | "huggingface" | "cohere" | etc.

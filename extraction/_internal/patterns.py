@@ -123,6 +123,28 @@ JURISPRUDENCIA_RE = re.compile(
     re.DOTALL | re.IGNORECASE,
 )
 
+# --- Citation splitting (jurisprudência / dispositivos) ---
+
+# Court/case/law prefixes that indicate the START of a new citation
+CITATION_START_RE = re.compile(
+    r"^(?:STJ|STF|TJSC|TJSP|TJPR|TJRS|TJRJ|TJMG|TJGO|TRF\d?|TST|TSE"
+    r"|Súmula|SÚMULA|S[úu]mulas"
+    r"|Tema\s+\d"
+    r"|Apela[çc][ãa]o|Agravo|REsp|AREsp|AgInt|AgRg|EDcl|RHC|HC|RE\b|AI\b"
+    r"|Conflito|A[çc][ãa]o\s+Rescis[óo]ria"
+    r"|CC\b|CDC\b|CPC\b|CP\b|CPP\b|CTN\b|CLT\b|ECA\b|CF\b|CRFB\b|LRP\b"
+    r"|Lei\b|Decreto\b|C[óo]digo\b|Constitui[çc][ãa]o\b|Portaria\b"
+    r"|\d+\.)",
+    re.IGNORECASE,
+)
+
+# Bare court name with no case details — should be merged with the next segment
+BARE_COURT_RE = re.compile(
+    r"^(?:STJ|STF|TJSC|TJSP|TJPR|TJRS|TJRJ|TJMG|TJGO|TRF\d?|TST|TSE)$",
+    re.IGNORECASE,
+)
+
+
 # Ementa sub-sections: roman numeral sections like "I. CASO EM EXAME. 1. ..."
 # or "I. CASO EM EXAMEAutora ajuizou..." (title flows into narrative).
 # In normalized ementas the title is ALL CAPS; body begins at the first

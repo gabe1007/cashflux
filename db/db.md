@@ -1,13 +1,13 @@
 # db/
 
 ## Purpose
-PostgreSQL + pgvector persistence layer for **vector similarity search**.
-Stores chunk embeddings and their source documents/editions. This is one half
-of the hybrid storage architecture — the other half is `graph/` (Neo4j).
+PostgreSQL + pgvector persistence layer for **vector similarity search** and
+structured decision storage. Stores chunk embeddings, their source documents,
+and editions.
 
-Handles the "find ementas semantically similar to this query" workload.
-Structured relationship queries (judge tendencies, argument win-rates, citation
-networks) live in Neo4j instead.
+Handles both the "find ementas semantically similar to this query" workload
+(via pgvector) and structured metadata queries for judge tendencies and
+argument win-rates (via standard SQL aggregations).
 
 ## Consumes from
 - `config.py` — database URL and connection settings
@@ -15,6 +15,7 @@ networks) live in Neo4j instead.
 ## Produces to
 - `ingestion/` — writes editions, documents, chunks here
 - `retrieval/` — reads chunk embeddings for vector similarity search
+- `analytics/` — reads document metadata for judge tendency aggregations
 
 ## Files
 
@@ -37,14 +38,6 @@ is not verifiable from Windows Python without downloading the CA certificate).
 Alembic migration scripts. Run with `uv run --active alembic upgrade head`.
 Each schema change gets its own versioned migration file.
 See `migrations/migrations.md` for full usage and reset instructions.
-
-## What moved to Neo4j
-The following were originally planned as PostgreSQL tables but now live in the
-Neo4j knowledge graph (`graph/`):
-- **Judges** — normalized judge/desembargador nodes + chamber relationships
-- **Arguments** — classified legal argument taxonomy
-- **Argument outcomes** — judge × argument × outcome links (win-rate edges)
-- **Citations** — dispositivos relevantes + jurisprudência relevante as graph nodes
 
 ## Notes
 - Database hosted on **Supabase** (PostgreSQL with pgvector extension available)

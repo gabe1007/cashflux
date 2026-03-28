@@ -21,20 +21,28 @@ class Settings(BaseSettings):
         extra             = "ignore",
     )
 
-    # Database (Supabase PostgreSQL)
-    database_url: str = ""  # set DATABASE_URL in .env
+    # Database
+    # Named CASHFLUX_DATABASE_URL to avoid conflict with Chainlit's own DATABASE_URL
+    cashflux_database_url: str = ""
 
     # Embeddings — provider-agnostic
     # provider: "openai" | "huggingface" | "cohere" | etc.
-    # Install the corresponding langchain package (e.g. langchain-openai, langchain-huggingface)
     embedding_provider: str = "openai"
     embedding_model: str = "text-embedding-3-small"
     embedding_dimensions: int = 1536
 
-    # Provider API keys (set whichever you use)
-    openai_api_key: str = ""
-    cohere_api_key: str = ""
-    google_api_key: str = ""
+    # Provider API keys
+    openai_api_key:   str = ""
+    cohere_api_key:   str = ""
+    google_api_key:   str = ""
+    anthropic_api_key: str = ""
+
+    # LLM — provider-agnostic (azure_foundry | anthropic | openai)
+    llm_provider: str = "azure_foundry"
+    llm_model:    str = "claude-opus-4-6"
+
+    # Azure AI Services reverse proxy for Anthropic
+    anthropic_reverse_proxy: str = ""
 
     # Data paths
     data_dir: Path = Path("data/informativos")

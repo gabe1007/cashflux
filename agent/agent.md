@@ -1,5 +1,9 @@
 # agent/
 
+## Status
+Partially implemented. `llm.py` is done (provider-agnostic LLM factory).
+LangGraph graph, nodes, prompts, and schemas are planned — not yet implemented.
+
 ## Purpose
 LangGraph-powered agent that takes an intimação as input and drafts a contestação
 (or other peça processual) as output. Orchestrates retrieval (pgvector) and
@@ -60,7 +64,21 @@ Pydantic output models for the agent's structured output:
 - `ArgumentoCitado` — a single argument with source jurisprudence and win-rate
 - `AgentState` — LangGraph state shared across all nodes
 
+## Files (implemented)
+
+### `llm.py`
+Provider-agnostic LLM factory. `get_llm()` singleton that routes to the correct
+LangChain chat model based on `LLM_PROVIDER` in `.env`.
+
+Supported providers:
+- `azure_foundry` — `ChatAnthropic` pointed at Azure AI Services reverse proxy
+  (`ANTHROPIC_REVERSE_PROXY` + `ANTHROPIC_API_KEY`)
+- `anthropic` — `ChatAnthropic` via direct Anthropic API
+- `openai` — `ChatOpenAI` via direct OpenAI API
+
+All providers use `streaming=True`. Same singleton + factory pattern as `ingestion/embed.py`.
+
 ## Notes
-- LLM model is configured in `config.py` (defaults to Claude; can switch to open-weight)
+- LLM provider and model are configured in `config.py` (`LLM_PROVIDER`, `LLM_MODEL`)
 - LangSmith tracing is enabled automatically when `LANGSMITH_API_KEY` is set
 - The agent is stateless between calls — conversation history is managed by `interface/`

@@ -1,0 +1,260 @@
+{
+    "common": {
+        "actions": {
+            "cancel": "Cancelar",
+            "confirm": "Confirmar",
+            "continue": "Continuar",
+            "goBack": "Voltar",
+            "reset": "Redefinir",
+            "submit": "Enviar"
+        },
+        "status": {
+            "loading": "Carregando...",
+            "error": {
+                "default": "Ocorreu um erro",
+                "serverConnection": "Não foi possível conectar ao servidor"
+            }
+        }
+    },
+    "auth": {
+        "login": {
+            "title": "Faça login para acessar o sistema",
+            "form": {
+                "email": {
+                    "label": "Endereço de e-mail",
+                    "required": "e-mail é obrigatório",
+                    "placeholder": "voce@exemplo.com"
+                },
+                "password": {
+                    "label": "Senha",
+                    "required": "senha é obrigatória"
+                },
+                "actions": {
+                    "signin": "Entrar"
+                },
+                "alternativeText": {
+                    "or": "OU"
+                }
+            },
+            "errors": {
+                "default": "Não foi possível fazer login",
+                "signin": "Tente entrar com uma conta diferente",
+                "oauthSignin": "Tente entrar com uma conta diferente",
+                "redirectUriMismatch": "O URI de redirecionamento não corresponde à configuração do app OAuth",
+                "oauthCallback": "Tente entrar com uma conta diferente",
+                "oauthCreateAccount": "Tente entrar com uma conta diferente",
+                "emailCreateAccount": "Tente entrar com uma conta diferente",
+                "callback": "Tente entrar com uma conta diferente",
+                "oauthAccountNotLinked": "Para confirmar sua identidade, entre com a mesma conta usada anteriormente",
+                "emailSignin": "O e-mail não pôde ser enviado",
+                "emailVerify": "Por favor, verifique seu e-mail — uma nova mensagem foi enviada",
+                "credentialsSignin": "Login falhou. Verifique se os dados estão corretos",
+                "sessionRequired": "Faça login para acessar esta página"
+            }
+        },
+        "provider": {
+            "continue": "Continuar com {{provider}}"
+        }
+    },
+    "chat": {
+        "input": {
+            "placeholder": "Digite sua mensagem...",
+            "actions": {
+                "send": "Enviar mensagem",
+                "stop": "Parar",
+                "attachFiles": "Anexar arquivos"
+            }
+        },
+        "favorites": {
+            "use": "Usar um prompt favorito",
+            "headline": "Prompts Favoritos",
+            "remove": "Remover favorito",
+            "empty": {
+                "title": "Nenhum prompt salvo ainda",
+                "description": "Envie uma mensagem e marque como favorita, ou favorite um prompt de conversas anteriores"
+            }
+        },
+        "commands": {
+            "button": "Ferramentas",
+            "changeTool": "Trocar ferramenta",
+            "availableTools": "Ferramentas disponíveis"
+        },
+        "speech": {
+            "start": "Iniciar gravação",
+            "stop": "Parar gravação",
+            "connecting": "Conectando"
+        },
+        "fileUpload": {
+            "dragDrop": "Arraste e solte arquivos aqui",
+            "browse": "Procurar arquivos",
+            "sizeLimit": "Limite:",
+            "errors": {
+                "failed": "Falha ao enviar",
+                "cancelled": "Envio cancelado de"
+            },
+            "actions": {
+                "cancelUpload": "Cancelar envio",
+                "removeAttachment": "Remover anexo"
+            }
+        },
+        "messages": {
+            "status": {
+                "using": "Usando",
+                "used": "Usado"
+            },
+            "actions": {
+                "copy": {
+                    "button": "Copiar para a área de transferência",
+                    "success": "Copiado!"
+                }
+            },
+            "feedback": {
+                "positive": "Útil",
+                "negative": "Não útil",
+                "edit": "Editar avaliação",
+                "dialog": {
+                    "title": "Adicionar comentário",
+                    "submit": "Enviar avaliação",
+                    "yourFeedback": "Seu comentário..."
+                },
+                "status": {
+                    "updating": "Atualizando",
+                    "updated": "Avaliação atualizada"
+                }
+            }
+        },
+        "history": {
+            "title": "Últimas Entradas",
+            "empty": "Nenhuma entrada ainda...",
+            "show": "Mostrar histórico"
+        },
+        "settings": {
+            "title": "Painel de configurações",
+            "customize": "Personalize as configurações do chat aqui"
+        },
+        "watermark": "IAs podem cometer erros. Verifique informações importantes."
+    },
+    "threadHistory": {
+        "sidebar": {
+            "title": "Conversas Anteriores",
+            "filters": {
+                "search": "Buscar",
+                "placeholder": "Buscar conversas..."
+            },
+            "timeframes": {
+                "today": "Hoje",
+                "yesterday": "Ontem",
+                "previous7days": "Últimos 7 dias",
+                "previous30days": "Últimos 30 dias"
+            },
+            "empty": "Nenhuma conversa encontrada",
+            "actions": {
+                "close": "Fechar painel",
+                "open": "Abrir painel"
+            }
+        },
+        "thread": {
+            "untitled": "Conversa sem título",
+            "menu": {
+                "rename": "Renomear",
+                "share": "Compartilhar",
+                "delete": "Excluir"
+            },
+            "actions": {
+                "share": {
+                    "title": "Compartilhar link da conversa",
+                    "button": "Compartilhar",
+                    "status": {
+                        "copied": "Link copiado",
+                        "created": "Link de compartilhamento criado!",
+                        "unshared": "Compartilhamento desativado para esta conversa"
+                    },
+                    "error": {
+                        "create": "Falha ao criar link de compartilhamento",
+                        "unshare": "Falha ao desativar compartilhamento"
+                    }
+                },
+                "delete": {
+                    "title": "Confirmar exclusão",
+                    "description": "Isso excluirá a conversa e todas as suas mensagens. Esta ação não pode ser desfeita",
+                    "success": "Conversa excluída",
+                    "inProgress": "Excluindo conversa"
+                },
+                "rename": {
+                    "title": "Renomear Conversa",
+                    "description": "Digite um novo nome para esta conversa",
+                    "form": {
+                        "name": {
+                            "label": "Nome",
+                            "placeholder": "Digite o novo nome"
+                        }
+                    },
+                    "success": "Conversa renomeada!",
+                    "inProgress": "Renomeando conversa"
+                }
+            }
+        }
+    },
+    "navigation": {
+        "header": {
+            "chat": "Chat",
+            "readme": "Leia-me",
+            "theme": {
+                "light": "Tema Claro",
+                "dark": "Tema Escuro",
+                "system": "Seguir o sistema"
+            }
+        },
+        "newChat": {
+            "button": "Nova Conversa",
+            "dialog": {
+                "title": "Criar Nova Conversa",
+                "description": "Isso limpará o histórico atual. Deseja continuar?",
+                "tooltip": "Nova Conversa"
+            }
+        },
+        "user": {
+            "menu": {
+                "settings": "Configurações",
+                "settingsKey": "C",
+                "apiKeys": "Chaves de API",
+                "logout": "Sair"
+            }
+        }
+    },
+    "apiKeys": {
+        "title": "Chaves de API necessárias",
+        "description": "Para usar este sistema, as seguintes chaves de API são necessárias. As chaves são armazenadas no armazenamento local do seu dispositivo.",
+        "success": {
+            "saved": "Salvo com sucesso"
+        }
+    },
+    "alerts": {
+        "info": "Informação",
+        "note": "Nota",
+        "tip": "Dica",
+        "important": "Importante",
+        "warning": "Atenção",
+        "caution": "Cuidado",
+        "debug": "Debug",
+        "example": "Exemplo",
+        "success": "Sucesso",
+        "help": "Ajuda",
+        "idea": "Ideia",
+        "pending": "Pendente",
+        "security": "Segurança",
+        "beta": "Beta",
+        "best-practice": "Boa Prática"
+    },
+    "components": {
+        "MultiSelectInput": {
+            "placeholder": "Selecionar..."
+        },
+        "DatePickerInput": {
+            "placeholder": {
+                "single": "Escolha uma data",
+                "range": "Escolha um intervalo de datas"
+            }
+        }
+    }
+}

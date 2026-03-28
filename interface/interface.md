@@ -1,35 +1,43 @@
 # interface/
 
 ## Purpose
-User-facing Chainlit chat application. Lawyers interact with CashFlux here:
-upload an intimação PDF and receive a draft contestação with argument citations
-and win-rate explanations.
+User-facing Chainlit chat application. Lawyers interact with CashFlux here —
+currently a conversational assistant for jurisprudence research; future versions
+will support intimação PDF upload and draft contestação generation.
+
+## Status
+Implemented (MVP). Basic chat with conversation history running via Chainlit + LangChain LCEL.
 
 ## Consumes from
-- `agent/` — runs the LangGraph agent and streams the response
-- `analytics/` — displays judge tendency profile alongside the draft
+- `agent/llm.py` — provider-agnostic LLM (currently Azure AI Services → Claude Opus 4.6)
 
 ## Produces to
-- End user (browser) — rendered chat UI with draft document and citations
+- End user (browser) — streamed chat responses
 
 ## Files
 
 ### `app.py`
-Chainlit application entry point.
-Key interactions:
-- **Upload intimação** — user uploads a PDF; text is extracted and passed to the agent
-- **Stream draft** — agent response is streamed token-by-token to the chat
-- **Show citations** — each argument in the draft links to its source jurisprudence
-- **Show win-rates** — displays win-rate stats for each argument relative to the judge
-- **Conversation history** — maintains context across follow-up messages (e.g., "make this argument stronger")
+Chainlit entry point. Currently implements:
+- `@cl.on_chat_start` — initializes a `RunnableWithMessageHistory` chain per session:
+  `ChatPromptTemplate (system + history + question) | LLM | StrOutputParser`
+- `@cl.on_message` — streams the chain response token-by-token via `astream`
+- In-memory conversation history per session (`InMemoryChatMessageHistory`)
+- System prompt in Portuguese, scoped to TJSC jurisprudence assistant
+
+**Note:** `sys.path` is patched at the top of the file so that project modules
+(`agent/`, `config`, etc.) resolve correctly when Chainlit loads the file from `interface/`.
 
 ## Running
 
 ```bash
-uv run chainlit run interface/app.py
+uv run chainlit run interface/app.py -w
 ```
 
+Use `--port 8001` (or any free port) if 8000 is already in use.
+
 ## Notes
-- Chainlit handles auth, session management, and file uploads out of the box
-- For MVP, single-user mode is sufficient; multi-user requires Chainlit auth config
-- LangSmith traces are linked per conversation session for debugging
+- `cl.LangchainCallbackHandler` is intentionally NOT used — it requires the full
+  `langchain` package (not just `langchain-core`) and provides no benefit for a simple chain
+- Chainlit's own `DATABASE_URL` env var conflicts with SQLAlchemy's `postgresql+asyncpg://`
+  scheme — our DB URL is exposed as `CASHFLUX_DATABASE_URL` instead
+- Future: add PDF upload for intimação, wire in LangGraph agent, show citations + win-rates

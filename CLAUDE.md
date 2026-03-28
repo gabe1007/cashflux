@@ -51,84 +51,69 @@ Single database handling both storage and vector search:
   - `embed.py`: provider-agnostic embeddings via LangChain (openai/huggingface/cohere/gemini, configurable via `EMBEDDING_PROVIDER`)
   - `pipeline.py`: orchestrator, idempotent (skips already-ingested PDFs), one transaction per PDF
 - [x] Logging — daily-rotated log files in `logs/` (30-day retention) for both scraper and ingestion pipeline
-- [ ] Next: write tests for ingestion, run full pipeline on all PDFs, then build retrieval layer (Phase 2.3)
+- [x] `agent/llm.py` — provider-agnostic LLM factory (`azure_foundry` | `anthropic` | `openai`)
+- [x] `interface/app.py` — Chainlit chat UI, streaming, in-memory conversation history
 
 ---
 
 ## Implementation Roadmap
 
-### Phase 1 — Infrastructure & PDF Extraction
-> Goal: parse downloaded PDFs into structured text, set up the database
+### Phase 1 — Infrastructure & Ingestion ✅
+> Goal: parse PDFs into structured text, embed and store in PostgreSQL
 
-- [x] **1.1** Project config (`config.py` with pydantic-settings, `.env` support)
-- [x] **1.2** Database setup (PostgreSQL + pgvector on Supabase, SQLAlchemy async models, Alembic migrations)
-  - Phase 1 tables: `editions`, `documents`, `chunks` (with pgvector VECTOR)
-- [x] **1.3 + 1.4** PDF extraction + metadata (`extraction/` module — PyMuPDF)
-  - `InformativosExtractor().extrair(pdf_path) -> list[DecisaoExtraida]`
-  - Models in `extraction/models.py`: `DecisaoExtraida`, `AreaJuridica`, `Outcome`, `TesesDeJulgamento`, `EmentaSecao`
-  - Internal helpers in `extraction/_internal/`: `text.py`, `areas.py`, `decisions.py`, `patterns.py`
-  - Extracts: ementa, relator, orgao_julgador, origem, numero_processo (CNJ), data_julgamento, classe, tipo_decisao
-  - Classifies: area_juridica (Civil/Comercial/Público/Criminal/etc.), outcome (StrEnum with 12 values)
-  - Enriches: teses_de_julgamento, dispositivos_relevantes, jurisprudencia_relevante, ementa_secoes
-  - Results: 1788 decisions from 50 PDFs, 0 errors
-- [x] **1.5** Ingestion pipeline (`ingestion/`): extract → chunk → embed → store in PostgreSQL
-  - Section-aware chunking via `ingestion/chunk.py`
-  - Provider-agnostic embeddings via `ingestion/embed.py` (openai/huggingface/cohere, set `EMBEDDING_PROVIDER` in `.env`)
-  - Orchestrator via `ingestion/pipeline.py` (idempotent, per-PDF transactions)
+- [x] `config.py` — pydantic-settings singleton
+- [x] `db/` — PostgreSQL + pgvector on Supabase, async SQLAlchemy models, Alembic migrations
+- [x] `extraction/` — 1788 decisions from 50 PDFs, 0 errors
+- [x] `ingestion/` — section-aware chunking, provider-agnostic embeddings, idempotent pipeline
 
-### Phase 2 — Chunking, Embedding & Retrieval
-> Goal: make the jurisprudence searchable via semantic similarity
+### Phase 2 — Interface & LLM Foundation ✅
+> Goal: working chat UI connected to the LLM, ready to iterate
 
-- [x] **2.1** Chunking strategy (`ingestion/chunk.py`) — done in Phase 1.5
-- [x] **2.2** Embedding generation (`ingestion/embed.py`) — done in Phase 1.5
-- [ ] **2.3** Build retrieval layer
-  - Vector similarity search (pgvector) with metadata filters
-  - Test retrieval quality with sample queries
+- [x] **2.1** `agent/llm.py` — provider-agnostic LLM factory (azure_foundry / anthropic / openai)
+- [x] **2.2** `interface/app.py` — Chainlit chat, streaming, conversation history per session
+- [ ] **2.3** Chainlit customization — branding, layout, system prompt tuning
 
-### Phase 3 — Judge Tendency & Argument Win-Rate Engine (Public Data)
-> Goal: build structured judge/argument analytics from extracted decision metadata
+### Phase 3 — Agent Skeleton & Skills Architecture
+> Goal: LangGraph agent with intent routing; skills loaded on demand
 
-From the `documents` table we can aggregate per decision:
-- **Judge** → decisions → outcomes (tendency profile)
-- **Chamber** → decisions → outcomes (chamber patterns)
+- [ ] **3.1** `agent/schemas.py` — `AgentState` (LangGraph state), `IntentType` enum (query / draft)
+- [ ] **3.2** `agent/graph.py` — LangGraph `StateGraph` with intent router as entry node
+- [ ] **3.3** `agent/nodes.py` — `detect_intent` node (routes to query skill or draft skill)
+- [ ] **3.4** System prompt engineering — few-shot examples for intent detection
 
-This enables "judge tendency" analysis WITHOUT client data:
-- "Des. João Marcos Buch upholds CDC art. 14 claims 85% of the time"
-- "2a Câmara Civil maintains lower court decisions in tributário 70% of the time"
+### Phase 4 — Query Skill
+> Goal: agent can answer jurisprudence and judge tendency questions from real DB data
 
-Client data (Phase 6) would later add the firm's own performance layer on top.
+- [ ] **4.1** `retrieval/search.py` — pgvector cosine similarity search with metadata filters
+  - Built to spec from real agent queries, not upfront guesses
+- [ ] **4.2** `analytics/judge_tendencies.py` — SQL GROUP BY: judge × area × outcome
+- [ ] **4.3** `analytics/argument_winrate.py` — win-rate stats per judge per argument category
+  - Requires thesis classification (LLM-assisted clustering of the 708 extracted teses)
+- [ ] **4.4** Wire query skill into agent — search + analytics as LangGraph tools
+- [ ] **4.5** Validate with real queries typed into Chainlit
 
-- [ ] **3.1** Argument/thesis classification
-  - Classify extracted teses into a taxonomy (LLM-assisted)
-  - Store as labeled categories in PostgreSQL
-- [ ] **3.2** Judge tendency tracking via SQL queries
-  - GROUP BY queries on documents table: judge × area × outcome
-  - Calculate win-rate statistics per judge per argument type
-- [ ] **3.3** Query interface: "how does judge X tend to rule on topic Y?"
+### Phase 5 — Draft Skill
+> Goal: given an intimação, draft a contestação using best arguments for the judge
 
-### Phase 4 — RAG Agent (LangGraph)
-> Goal: given an intimação, draft a contestação using the best arguments
+- [ ] **5.1** `extraction/intimacoes.py` — uploaded intimação PDF → `IntimacaoExtraida`
+- [ ] **5.2** Draft nodes: parse intimação → identify judge + area → retrieve jurisprudence → rank arguments → draft peça
+- [ ] **5.3** `agent/prompts.py` — prompt templates for each draft node
+- [ ] **5.4** `agent/schemas.py` (extend) — `PecaProcessual`, `ArgumentoCitado` output models
+- [ ] **5.5** Chainlit: PDF upload → streamed draft with citations and win-rate annotations
 
-- [ ] **4.1** LangGraph agent design
-  - Nodes: parse intimação → identify fiscal argument → retrieve jurisprudence → select best arguments → draft peça
-- [ ] **4.2** Prompt engineering for legal drafting
-- [ ] **4.3** Integration with retrieval layer + win-rate engine
-- [ ] **4.4** Output structured peça (Pydantic models for legal document sections)
+### Phase 6 — Observability & Polish
+> Goal: production-ready for the law firm
 
-### Phase 5 — Interface & Observability
-> Goal: usable product for the law firm
+- [ ] **6.1** LangSmith tracing integration
+- [ ] **6.2** Chainlit auth + multi-user support
+- [ ] **6.3** Persistent conversation history (replace in-memory with DB-backed)
 
-- [ ] **5.1** Chainlit chat interface
-- [ ] **5.2** LangSmith tracing integration
-- [ ] **5.3** Upload intimação PDF → get draft contestação
-- [ ] **5.4** Show argument win-rates and source citations
-
-### Phase 6 — Base B (Client Private Data)
+### Phase 7 — Base B (Client Private Data)
 > Goal: incorporate the firm's own past filings
 
-- [ ] **6.1** Ingestion pipeline for firm documents (same pattern as Base A)
-- [ ] **6.2** Separate collection/namespace in pgvector for embeddings
-- [ ] **6.3** Blend retrieval from both bases (Base A + B via pgvector semantic search)
+- [ ] **7.1** Ingestion pipeline for firm documents (same pattern as Base A)
+- [ ] **7.2** Separate pgvector namespace for client embeddings
+- [ ] **7.3** Blend retrieval from Base A + Base B in query and draft skills
 
 ---
 
@@ -182,13 +167,15 @@ cashflux/
 │   └── reranker.py
 │
 ├── agent/                  ← [7] LangGraph agent — drafts legal documents
-│   ├── graph.py
-│   ├── nodes.py
-│   ├── prompts.py
-│   └── schemas.py
+│   ├── __init__.py
+│   ├── llm.py              ←   provider-agnostic LLM factory (azure_foundry/anthropic/openai)
+│   ├── graph.py            ←   (planned) LangGraph StateGraph
+│   ├── nodes.py            ←   (planned) one async function per graph node
+│   ├── prompts.py          ←   (planned) prompt templates per node
+│   └── schemas.py          ←   (planned) AgentState, PecaProcessual, ArgumentoCitado
 │
 ├── interface/              ← [8] Chainlit chat UI
-│   └── app.py
+│   └── app.py              ←   streaming chat, in-memory history, TJSC system prompt
 │
 └── tests/
     ├── ingestion/
@@ -258,3 +245,4 @@ Some also include "Dispositivos relevantes citados" and "Jurisprudência relevan
 - **Session 7**: Code review and polish. Added Gemini embedding support (`langchain-google-genai`). Replaced all `print()` in scraper with `logging`. Added daily-rotated log files (`TimedRotatingFileHandler`, 30-day retention) to both scraper and ingestion pipeline (`logs/scraper.log`, `logs/ingestion.log`). Fixed `_split_text` bug (int/str comparison on overlap guard). Updated chunk defaults to 5000 chars / 400 overlap to keep most ementas whole. Switched to relative imports in `ingestion/`. Updated `ingestion.md`, `scraper.md`, README, CLAUDE.md. Next: write tests for ingestion, run full pipeline, then implement `graph/` layer (Phase 2.4).
 - **Session 8**: Migrated from local Docker PostgreSQL to **Supabase**. Updated `db/connection.py` (SSL config for Supabase), removed `docker-compose.yml`, added `.env` to `.gitignore`, regenerated Alembic migration for fresh Supabase DB. Note: WSL cannot reach Supabase (network unreachable) — use `uv run --active` on Windows instead. Updated all `.md` docs.
 - **Session 9**: **Removed Neo4j**. After testing graph queries against ~1800 decisions, citation node density was too low for Neo4j to provide value over SQL — dispositivos/precedents/theses were nearly all unique per decision. Deleted `graph/` layer, removed `neo4j` dependency, removed Neo4j settings from `config.py`. Judge tendency and win-rate analytics will use SQL GROUP BY on the `documents` table instead. Neo4j may be revisited if/when LLM-assisted thesis clustering (Phase 3.1) creates dense shared argument nodes.
+- **Session 10**: Architecture rethink + Chainlit MVP live. Decided to skip Phase 2.3 (retrieval) and Phase 3 (analytics) for now — both are agent-driven and their APIs should be designed top-down once we know what the agent needs. Installed Chainlit (`uv add chainlit`), `langchain-anthropic`. Created `agent/llm.py` — provider-agnostic LLM factory (`azure_foundry` | `anthropic` | `openai`) mirroring `embed.py` pattern. Created `interface/app.py` — Chainlit chat UI with streaming, in-memory conversation history, Portuguese system prompt. Renamed `DATABASE_URL` → `CASHFLUX_DATABASE_URL` to avoid conflict with Chainlit's own data layer. **Chainlit is now running** at localhost:8001 with Claude Opus 4.6 via Azure AI Services. Next: iterate on the agent by typing real queries into the interface.

@@ -25,6 +25,10 @@ class Settings(BaseSettings):
     # Named CASHFLUX_DATABASE_URL to avoid conflict with Chainlit's own DATABASE_URL
     cashflux_database_url: str = ""
 
+    # Supabase (auth + data)
+    supabase_url:             str = ""
+    supabase_publishable_key: str = ""
+
     # Embeddings — provider-agnostic
     # provider: "openai" | "huggingface" | "cohere" | etc.
     embedding_provider: str = "openai"
@@ -43,6 +47,10 @@ class Settings(BaseSettings):
 
     # Azure AI Services reverse proxy for Anthropic
     anthropic_reverse_proxy: str = ""
+
+    # Chainlit auth (MVP — replace with proper auth in Phase 6.2)
+    cashflux_user:     str = ""
+    cashflux_password: str = ""
 
     # Data paths
     data_dir: Path = Path("data/informativos")

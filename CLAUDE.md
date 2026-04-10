@@ -52,7 +52,10 @@ Single database handling both storage and vector search:
   - `pipeline.py`: orchestrator, idempotent (skips already-ingested PDFs), one transaction per PDF
 - [x] Logging — daily-rotated log files in `logs/` (30-day retention) for both scraper and ingestion pipeline
 - [x] `agent/llm.py` — provider-agnostic LLM factory (`azure_foundry` | `anthropic` | `openai`)
-- [x] `interface/app.py` — Chainlit chat UI, streaming, in-memory conversation history
+- [x] `agent/schemas.py` — `AgentState` TypedDict with `add_messages` reducer
+- [x] `agent/prompts.py` — `ORCHESTRATOR_PROMPT`, `QUERY_AGENT_PROMPT`, `DRAFT_AGENT_PROMPT`
+- [x] `agent/graph.py` — LangGraph `StateGraph` with `orchestrator_node`, compiled with `MemorySaver` checkpointer; exposes `build_graph()`
+- [x] `interface/app.py` — Chainlit chat UI wired to LangGraph (`astream_events` v2), Supabase email/password auth, `on_chat_resume` rebuilds graph state from Chainlit thread history
 
 ---
 
@@ -76,10 +79,12 @@ Single database handling both storage and vector search:
 ### Phase 3 — Agent Skeleton & Skills Architecture
 > Goal: LangGraph agent with intent routing; skills loaded on demand
 
-- [ ] **3.1** `agent/schemas.py` — `AgentState` (LangGraph state), `IntentType` enum (query / draft)
-- [ ] **3.2** `agent/graph.py` — LangGraph `StateGraph` with intent router as entry node
-- [ ] **3.3** `agent/nodes.py` — `detect_intent` node (routes to query skill or draft skill)
-- [ ] **3.4** System prompt engineering — few-shot examples for intent detection
+- [x] **3.1** `agent/schemas.py` — `AgentState` TypedDict with `add_messages` reducer
+- [x] **3.2** `agent/graph.py` — LangGraph `StateGraph` with orchestrator as entry node (MemorySaver checkpointer)
+- [x] **3.3** `agent/prompts.py` — `ORCHESTRATOR_PROMPT` clarifies intent and routes to query/draft subagents
+- [ ] **3.4** Query subagent subgraph — retrieval + analytics tools
+- [ ] **3.5** Draft subagent subgraph — retrieval + ranking + drafting tools
+- [ ] **3.6** System prompt engineering — few-shot examples for intent routing
 
 ### Phase 4 — Query Skill
 > Goal: agent can answer jurisprudence and judge tendency questions from real DB data
@@ -246,3 +251,4 @@ Some also include "Dispositivos relevantes citados" and "Jurisprudência relevan
 - **Session 8**: Migrated from local Docker PostgreSQL to **Supabase**. Updated `db/connection.py` (SSL config for Supabase), removed `docker-compose.yml`, added `.env` to `.gitignore`, regenerated Alembic migration for fresh Supabase DB. Note: WSL cannot reach Supabase (network unreachable) — use `uv run --active` on Windows instead. Updated all `.md` docs.
 - **Session 9**: **Removed Neo4j**. After testing graph queries against ~1800 decisions, citation node density was too low for Neo4j to provide value over SQL — dispositivos/precedents/theses were nearly all unique per decision. Deleted `graph/` layer, removed `neo4j` dependency, removed Neo4j settings from `config.py`. Judge tendency and win-rate analytics will use SQL GROUP BY on the `documents` table instead. Neo4j may be revisited if/when LLM-assisted thesis clustering (Phase 3.1) creates dense shared argument nodes.
 - **Session 10**: Architecture rethink + Chainlit MVP live. Decided to skip Phase 2.3 (retrieval) and Phase 3 (analytics) for now — both are agent-driven and their APIs should be designed top-down once we know what the agent needs. Installed Chainlit (`uv add chainlit`), `langchain-anthropic`. Created `agent/llm.py` — provider-agnostic LLM factory (`azure_foundry` | `anthropic` | `openai`) mirroring `embed.py` pattern. Created `interface/app.py` — Chainlit chat UI with streaming, in-memory conversation history, Portuguese system prompt. Renamed `DATABASE_URL` → `CASHFLUX_DATABASE_URL` to avoid conflict with Chainlit's own data layer. **Chainlit is now running** at localhost:8001 with Claude Opus 4.6 via Azure AI Services. Next: iterate on the agent by typing real queries into the interface.
+- **Session 11**: Agent skeleton (Phase 3.1–3.3) + Supabase auth. Added `langgraph` and `supabase` dependencies. Created `agent/schemas.py` (`AgentState` TypedDict with `add_messages` reducer), `agent/prompts.py` (`ORCHESTRATOR_PROMPT`, `QUERY_AGENT_PROMPT`, `DRAFT_AGENT_PROMPT`), and `agent/graph.py` (`StateGraph` with a single `orchestrator_node`, compiled with `MemorySaver` checkpointer; exposed as `build_graph()`). Rewired `interface/app.py`: dropped the LCEL `RunnableWithMessageHistory` chain, now drives the LangGraph via `astream_events(version="v2")` filtering on `on_chat_model_stream`. Added `@cl.password_auth_callback` that validates credentials against Supabase Auth (`sign_in_with_password`), and `@cl.on_chat_resume` that replays Chainlit's persisted thread history into LangGraph state (since `MemorySaver` is in-memory and lost on restart). Added `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `CASHFLUX_USER`, `CASHFLUX_PASSWORD` to `config.py`. Next: implement query subagent subgraph (Phase 3.4) once the orchestrator's routing behavior is validated against real queries.

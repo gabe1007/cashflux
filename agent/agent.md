@@ -1,8 +1,9 @@
 # agent/
 
 ## Status
-Partially implemented. `llm.py` is done (provider-agnostic LLM factory).
-LangGraph graph, nodes, prompts, and schemas are planned — not yet implemented.
+Skeleton implemented. `llm.py`, `graph.py`, `prompts.py`, and `schemas.py` are done.
+Current graph has a single **orchestrator** node that handles conversation and will
+later route to specialised query / draft subagents (not yet implemented).
 
 ## Purpose
 LangGraph-powered agent that takes an intimação as input and drafts a contestação
@@ -18,53 +19,43 @@ analytics (SQL) to select the best arguments for the specific judge handling the
 ## Produces to
 - `interface/` — structured draft document + argument citations + win-rate explanations
 
-## Graph Flow
+## Graph Flow (current)
 
 ```
-[parse_intimacao]          ←── extraction/intimacoes.py
-      │
-      ▼
-[identify_judge_and_area]  ←── db/ (normalize judge name, get profile)
-      │
-      ▼
-[retrieve_jurisprudence]   ←── retrieval/search.py (pgvector)
-      │
-      ▼
-[rank_arguments]           ←── analytics/query.py (win-rates)
-      │
-      ▼
-[draft_peca]
-      │
-      ▼
-[format_output]
+        START
+          │
+          ▼
+   [orchestrator]   ←── clarifies intent, will route to query/draft subagents
+          │
+          ▼
+         END
 ```
 
-## Files
-
-### `graph.py`
-Defines the LangGraph `StateGraph`: wires nodes together, sets entry/exit points,
-and handles conditional edges (e.g., retry if retrieval returns too few results).
-
-### `nodes.py`
-One async function per graph node:
-- `parse_intimacao` — calls `extraction/intimacoes.py` to extract case facts, legal area, and judge name
-- `identify_judge_and_area` — normalizes judge name against known judges in the DB
-- `retrieve_jurisprudence` — calls `retrieval/search.py` with filters from parsed intimação
-- `rank_arguments` — calls `analytics/query.py` to score and sort arguments by win-rate
-- `draft_peca` — LLM call that writes the full peça using retrieved jurisprudence
-- `format_output` — structures the output into a `PecaProcessual` Pydantic model
-
-### `prompts.py`
-Prompt templates for each LLM-powered node. Kept separate from node logic
-to make iteration and A/B testing easier.
-
-### `schemas.py`
-Pydantic output models for the agent's structured output:
-- `PecaProcessual` — full legal document with sections (qualificação, dos fatos, do direito, pedidos)
-- `ArgumentoCitado` — a single argument with source jurisprudence and win-rate
-- `AgentState` — LangGraph state shared across all nodes
+Planned expansion: the orchestrator will route to a **query subagent**
+(jurisprudence search + judge tendencies) or a **draft subagent**
+(retrieve → rank → draft peça), each with their own tool-enabled subgraphs.
 
 ## Files (implemented)
+
+### `graph.py`
+Defines the LangGraph `StateGraph` and exposes `build_graph()` which compiles
+the graph with a `MemorySaver` checkpointer so conversation history persists
+across turns within the same `thread_id` (one per Chainlit session).
+
+Currently contains a single `orchestrator_node` that prepends
+`ORCHESTRATOR_PROMPT` to `state["messages"]` and calls the shared LLM.
+
+### `prompts.py`
+System prompts for each agent in the orchestration graph:
+- `ORCHESTRATOR_PROMPT` — clarifies intent and routes to the correct subagent
+- `QUERY_AGENT_PROMPT` — jurisprudence research specialist (subagent, planned)
+- `DRAFT_AGENT_PROMPT` — peça drafting specialist (subagent, planned)
+
+### `schemas.py`
+`AgentState` — `TypedDict` with `messages: Annotated[list[BaseMessage], add_messages]`
+so each node only returns the new messages it produces and LangGraph merges them.
+
+Planned (not yet added): `PecaProcessual`, `ArgumentoCitado` Pydantic output models.
 
 ### `llm.py`
 Provider-agnostic LLM factory. `get_llm()` singleton that routes to the correct

@@ -11,55 +11,78 @@ import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from langchain_core.chat_history import InMemoryChatMessageHistory
-from langchain_core.output_parsers import StrOutputParser
-from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
-from langchain_core.runnables.history import RunnableWithMessageHistory
+from langchain_core.messages import AIMessage, HumanMessage
 
 import chainlit as cl
-from agent.llm import get_llm
+from agent.graph import build_graph
+from config import settings
+from supabase import create_client
 
-SYSTEM_PROMPT = """Você é um assistente jurídico especializado em jurisprudência do TJSC \
-(Tribunal de Justiça de Santa Catarina). Você ajuda advogados a pesquisar decisões, \
-analisar tendências de magistrados e elaborar peças processuais.
 
-Responda sempre em português, de forma clara e objetiva."""
+@cl.password_auth_callback
+def auth_callback(username: str, password: str) -> cl.User | None:
+    try:
+        client   = create_client(settings.supabase_url, settings.supabase_publishable_key)
+        response = client.auth.sign_in_with_password({"email": username, "password": password})
+        user     = response.user
+        if user:
+            return cl.User(
+                identifier = user.email,
+                metadata   = {"id": str(user.id)},
+            )
+    except Exception:
+        return None
+    return None
 
 
 @cl.on_chat_start
 async def on_chat_start():
-    llm = get_llm()
+    graph = build_graph()
+    cl.user_session.set("graph", graph)
+    cl.user_session.set("thread_id", cl.context.session.id)
 
-    prompt = ChatPromptTemplate.from_messages([
-        ("system", SYSTEM_PROMPT),
-        MessagesPlaceholder(variable_name="history"),
-        ("human", "{question}"),
-    ])
 
-    chain = prompt | llm | StrOutputParser()
+@cl.on_chat_resume
+async def on_chat_resume(thread: cl.types.ThreadDict):
+    graph = build_graph()
 
-    history = InMemoryChatMessageHistory()
+    # Replay previous messages into the graph to restore LangGraph state.
+    # MemorySaver is in-memory only state is lost on server restart,
+    # so we reconstruct it from Chainlit's thread history.
+    thread_id = thread["id"]
+    messages  = []
 
-    runnable = RunnableWithMessageHistory(
-        chain,
-        lambda session_id: history,
-        input_messages_key="question",
-        history_messages_key="history",
-    )
+    for step in thread.get("steps", []):
+        if step["type"] == "user_message":
+            messages.append(HumanMessage(content = step["output"]))
+        elif step["type"] == "assistant_message":
+            messages.append(AIMessage(content = step["output"]))
 
-    cl.user_session.set("runnable", runnable)
+    if messages:
+        await graph.aupdate_state(
+            config   = {"configurable": {"thread_id": thread_id}},
+            values   = {"messages": messages},
+        )
+
+    cl.user_session.set("thread_id", thread_id)
+    cl.user_session.set("graph", graph)
 
 
 @cl.on_message
 async def on_message(message: cl.Message):
-    runnable = cl.user_session.get("runnable")
+    graph     = cl.user_session.get("graph")
+    thread_id = cl.user_session.get("thread_id")
 
     msg = cl.Message(content="")
 
-    async for chunk in runnable.astream(
-        {"question": message.content},
-        config={"configurable": {"session_id": cl.user_session.get("id")}},
+    async for event in graph.astream_events(
+        {"messages": [HumanMessage(content = message.content)]},
+        config  = {"configurable": {"thread_id": thread_id}},
+        version = "v2",
     ):
-        await msg.stream_token(chunk)
+        if event["event"] == "on_chat_model_stream":
+            chunk = event["data"]["chunk"]
+            if chunk.content:
+                await msg.stream_token(chunk.content)
 
     await msg.send()

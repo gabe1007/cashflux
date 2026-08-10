@@ -15,6 +15,7 @@ from langchain_core.messages import AIMessage, HumanMessage
 
 import chainlit as cl
 from agent.graph import build_graph
+from agent.utils import extract_text
 from config import settings
 from supabase import create_client
 
@@ -82,7 +83,8 @@ async def on_message(message: cl.Message):
     ):
         if event["event"] == "on_chat_model_stream":
             chunk = event["data"]["chunk"]
-            if chunk.content:
-                await msg.stream_token(chunk.content)
+            token = extract_text(chunk.content)
+            if token:
+                await msg.stream_token(token)
 
     await msg.send()

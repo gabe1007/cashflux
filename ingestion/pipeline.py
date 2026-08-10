@@ -19,7 +19,7 @@ from logging.handlers import TimedRotatingFileHandler
 from pathlib import Path
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from config import settings
 from db.connection import get_session
@@ -71,12 +71,13 @@ def _chunk_to_row(chunk: ChunkResult, document_id: UUID, embedding: list[float])
     Map a ChunkResult + embedding to a SQLAlchemy Chunk row.
     """
     return Chunk(
-        document_id  = document_id,
-        content      = chunk.content,
-        chunk_index  = chunk.chunk_index,
-        section_type = chunk.section_type,
-        metadata_    = chunk.metadata,
-        embedding    = embedding,
+        document_id   = document_id,
+        content       = chunk.content,
+        chunk_index   = chunk.chunk_index,
+        section_type  = chunk.section_type,
+        metadata_     = chunk.metadata,
+        embedding     = embedding,
+        search_vector = func.to_tsvector("portuguese", chunk.content),
     )
 
 

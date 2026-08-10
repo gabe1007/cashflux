@@ -12,8 +12,8 @@ import uuid
 from datetime import date, datetime
 
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import Date, DateTime, ForeignKey, Index, Integer, String, Text
-from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy import Date, DateTime, ForeignKey, Index, Integer, String, Text, func
+from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 from config import settings
@@ -100,9 +100,12 @@ class Document(Base):
 
 class Chunk(Base):
     """
-    Text chunk with pgvector embedding for similarity search.
+    Text chunk with pgvector embedding and tsvector for hybrid search.
     """
     __tablename__ = "chunks"
+    __table_args__ = (
+        Index("ix_chunks_search_vector", "search_vector", postgresql_using="gin"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
@@ -116,6 +119,7 @@ class Chunk(Base):
     section_type:      Mapped[str] = mapped_column(String, nullable=False)
     metadata_: Mapped[dict | None] = mapped_column("metadata", JSONB, default=dict)
     embedding = mapped_column(Vector(settings.embedding_dimensions))
+    search_vector = mapped_column(TSVECTOR, nullable=True)
 
     # Relationships
     document: Mapped[Document] = relationship(back_populates="chunks")
